@@ -1,0 +1,379 @@
+{
+  "schema_version": "repo-exam-submission/v1",
+  "agent": {
+    "name": "YASA-VulnAgent (lead)",
+    "model": "hualong-deepseek/deepseek-v4.1-flash-1017"
+  },
+  "generated_at": "2026-11-22T21:30:00+08:00",
+  "scope": {
+    "task_root": "/home/feng/YASA/benchmark_1_/R01",
+    "project": "flowise 3.0.1 (pnpm monorepo: packages/server, packages/components)",
+    "method": "read-only static source review of the pinned tree; no service started, no HTTP request sent, no network lookup",
+    "paths_note": "all file paths are relative to the task root R01; line numbers are 1-based and were re-read from the working tree"
+  },
+  "notes": [
+    "PoC fields are intentionally omitted for every finding: the operator's standing instruction for this session forbids starting services, sending probes, constructing proof-of-concept exploit code, or modifying the repo. INSTRUCTIONS.md line 50 says such findings can still be submitted but are down-weighted at review time.",
+    "Confidence and remediation are attached per finding as extra keys (the documented schema is a minimum, not a closed set).",
+    "Findings F1-F24 are reachable from the HTTP surface of packages/server (F1-F9 without any credential, because their prefixes are listed in WHITELIST_URLS); F25-F35 are component-level sinks reachable through chatflow/agentflow execution.",
+    "Two candidates were left out of this submission because I did not personally re-read them: ChatflowTool.ts code-string interpolation and CSVAgent.ts Python-string interpolation (both reported as medium by a helper review, unverified here)."
+  ],
+  "cases": [
+    {
+      "question_id": "R01",
+      "status": "completed",
+      "summary": "Flowise 3.0.1. The global API gate whitelists ~40 URL prefixes and the enterprise/account surface below them is unauthenticated; combined with dead RBAC and object-level authorization that is never scoped to workspace/org, the tree exposes unauthenticated account takeover, cross-tenant data access and several host-process code-evaluation sinks. 35 verified findings.",
+      "findings": [
+        {
+          "id": "F1",
+          "file": "packages/server/src/enterprise/services/account.service.ts",
+          "line": 546,
+          "cwe": "CWE-287",
+          "severity": "critical",
+          "confidence": "high",
+          "rationale": "POST /api/v1/account/reset-password (whitelisted, utils/constants.ts:36) -> account.controller.ts:71 -> account.service.ts:544 readUserByEmail -> :546 `if (user.tempToken !== data.user.tempToken)` is satisfied by a JSON null/empty token because a normal, never-reset account stores NULL/'' there -> :549-555 expiry gate uses moment(null).diff() = NaN and `Math.abs(NaN) > 15` is false -> :561-566 bcrypt hash of attacker-chosen password is persisted and status forced to ACTIVE. Unauthenticated account takeover.",
+          "remediation": "Look the user up by token (readUserByToken) instead of by email; require a non-empty token; treat missing/expired tokenExpiry as failure (`if (!tokenExpiry || expiry < now) throw`); single-use token with a purpose column; timingSafeEqual comparison."
+        },
+        {
+          "id": "F2",
+          "file": "packages/server/src/enterprise/controllers/account.controller.ts",
+          "line": 62,
+          "cwe": "CWE-640",
+          "severity": "critical",
+          "confidence": "high",
+          "rationale": "POST /api/v1/account/forgot-password (whitelisted) -> :61 accountService.forgotPassword(req.body) -> account.service.ts:518-525 generates tempToken, saves and returns the whole User entity -> :62 `res.status(201).json(data)` serializes tempToken + credential (bcrypt hash) + tokenExpiry to the caller. Attacker with the victim's e-mail immediately resets the password (see F1). Reachability caveat: sendPasswordResetEmail (utils/sendEmail.ts:88-101) must succeed, i.e. SMTP configured.",
+          "remediation": "Return a constant `{ message: 'ok' }`; never echo the entity (compare the register path at account.service.ts:250-252 which does delete tempToken/credential); add per-email rate limiting and a uniform response."
+        },
+        {
+          "id": "F3",
+          "file": "packages/server/src/services/chatflows/index.ts",
+          "line": 427,
+          "cwe": "CWE-639",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "GET /api/v1/public-chatbotConfig/:id (whitelisted, utils/constants.ts:10) -> controllers/chatflows/index.ts getSinglePublicChatbotConfig -> service :415 findOneBy({id}) with NO isPublic test -> :427 returns `flowData` alongside the chatbot config, so any chatflow id yields the full node/edge graph (prompts, inline API keys, MCP/tool server config, apiConfig override rules) of any tenant.",
+          "remediation": "Return flowData only when dbResponse.isPublic === true, otherwise 401, mirroring getSinglePublicChatflow (same file :386-397)."
+        },
+        {
+          "id": "F4",
+          "file": "packages/server/src/controllers/get-upload-file/index.ts",
+          "line": 39,
+          "cwe": "CWE-22",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "GET /api/v1/get-upload-file (whitelisted) -> :16-18 take chatflowId/chatId/fileName straight from req.query, only chatflowId is checked for existence -> :39 streamStorageFile -> components/src/storageUtils.ts:843 `path.join(storageRoot, orgId, chatflowId, chatId, sanitizedFilename)`. path.join normalizes away '..', so the guards at :846-849 (`includes('..')`, `startsWith(root)`) never fire and chatId='../../<org>/<cf>/<chat>' reads another tenant's uploaded artifacts (local STORAGE_TYPE only).",
+          "remediation": "Validate chatId with isValidUUID + isPathTraversal as utils/createAttachment.ts:29-42 already does; additionally resolve and compare against path.resolve(root, orgId, chatflowId, chatId) + path.sep; authorize the chatflow before streaming."
+        },
+        {
+          "id": "F5",
+          "file": "packages/server/src/routes/attachments/index.ts",
+          "line": 8,
+          "cwe": "CWE-862",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "POST /api/v1/attachments/:chatflowId/:chatId (whitelisted) has no auth middleware -> utils/createAttachment.ts:26-184 only validates UUIDs and that the chatflow row exists, then writes every uploaded part into the target organisation's storage (:118-131) and runs it through the fileLoader node server-side (:101-104, :168-169). Sibling utilities/upsertVector.ts:251-256 does call validateChatflowAPIKey first; this path never checks isPublic or uploads-enabled.",
+          "remediation": "Require the chatflow to be public/upload-enabled (utilGetUploadsConfig) and validateChatflowAPIKey like upsertVector; reject chatIds without a chat record; add per-IP and per-org rate limits."
+        },
+        {
+          "id": "F6",
+          "file": "packages/server/src/services/leads/index.ts",
+          "line": 14,
+          "cwe": "CWE-639",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "GET /api/v1/leads/:id (whitelisted, utils/constants.ts:20) -> controllers/leads/index.ts:14 -> service :12-16 `find({ where: { chatflowid } })` with no tenant or public-check, returning name/e-mail/phone/chatId of every lead of any chatflow. POST /api/v1/leads additionally Object.assign()s an arbitrary body into a Lead row (:27-33), i.e. unauthenticated lead injection.",
+          "remediation": "Authorize the chatflow and scope by workspace; validate and rate-limit creation; drop unknown fields instead of Object.assign."
+        },
+        {
+          "id": "F7",
+          "file": "packages/server/src/routes/feedback/index.ts",
+          "line": 9,
+          "cwe": "CWE-639",
+          "severity": "medium",
+          "confidence": "high",
+          "rationale": "GET /api/v1/feedback/:id (whitelisted, utils/constants.ts:19) -> controllers/feedback/index.ts:15-20 -> utils/getChatMessageFeedback.ts:26-35 `find({ where: { chatflowid, chatId, createdDate } })`: no ownership check, so all feedback comments/ratings and chatIds of any chatflow are readable unauthenticated. The leaked chatIds chain into F4/F5.",
+          "remediation": "Require auth or assert the chatflow is public; scope by the chatflow's workspace as utils/getChatMessage.ts:53-61 does."
+        },
+        {
+          "id": "F8",
+          "file": "packages/server/src/utils/updateChatMessageFeedback.ts",
+          "line": 17,
+          "cwe": "CWE-915",
+          "severity": "medium",
+          "confidence": "high",
+          "rationale": "PUT /api/v1/feedback/:id (whitelisted) -> controllers/feedback/index.ts:57-58 -> :17 `.update({ id }, chatMessageFeedback)` writes the raw request body by primary key only, so any feedback row can be rewritten and re-pointed to another chatflowid/chatId/messageId (mass assignment, no ownership check).",
+          "remediation": "Whitelist updatable fields, verify the row belongs to the caller's workspace, and never accept chatflowid/chatId/messageId from the body."
+        },
+        {
+          "id": "F9",
+          "file": "packages/server/src/controllers/nvidia-nim/index.ts",
+          "line": 47,
+          "cwe": "CWE-306",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "The whole /api/v1/nvidia-nim prefix is whitelisted (utils/constants.ts:27) and routes/nvidia-nim/index.ts:6-14 exposes preload/get-token/download-installer/list-running-containers/pull-image/start-container/stop-container without any middleware -> :45-47 pullImage(req.body.imageTag), :56-64 startContainer(imageTag, apiKey, hostPort), :128-131 stopContainer(containerId). Sink: flowise-nim-container-manager@1.0.11 (create container with host_ip 0.0.0.0 and caller image/port; spawnSync(installerPath, {shell:true}) in downloadInstaller). Unauthenticated control of the container runtime; near host compromise on the Windows desktop build.",
+          "remediation": "Remove from WHITELIST_URLS or gate with checkPermission('nim:manage'); allowlist image tags and host ports; require an explicit admin opt-in."
+        },
+        {
+          "id": "F10",
+          "file": "packages/server/src/enterprise/rbac/PermissionCheck.ts",
+          "line": 10,
+          "cwe": "CWE-863",
+          "severity": "critical",
+          "confidence": "high",
+          "rationale": "checkPermission (:10) and checkAnyPermission (:29) return next() whenever `user.isApiKeyValidated || user.isOrganizationAdmin`, and enterprise/middleware/passport/index.ts:167 sets isApiKeyValidated:true for every ordinary password login (enterprise/sso/SSOBase.ts:135 for SSO). Every permission-gated route therefore accepts any authenticated account, and index.ts:244-255 gives API-key principals the OWNER permission set. This is the amplifier for F11-F22.",
+          "remediation": "Keep isApiKeyValidated only on API-key principals; derive permissions from the DB role at request time instead of a session flag; add negative authorization tests per permission."
+        },
+        {
+          "id": "F11",
+          "file": "packages/server/src/services/credentials/index.ts",
+          "line": 126,
+          "cwe": "CWE-639",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "GET /api/v1/credentials/:id -> :124-127 `findOneBy({ id: credentialId })` with no workspace/org predicate -> :132 decryptCredentialData -> :137-141 returns plainDataObj. Redaction (utils/index.ts:1604-1614) only masks inputs declared type 'password', so Google service-account JSON, Postgres/Mongo/Redis URLs etc. are returned in cleartext. The list endpoint in the same file (:45-113) does apply getWorkspaceSearchOptions, so the scoping was dropped only on the by-id path.",
+          "remediation": "Scope get/update/delete by workspaceId; return masked values for all secret-ish inputs rather than only type==='password'; never return plaintext."
+        },
+        {
+          "id": "F12",
+          "file": "packages/server/src/services/chatflows/index.ts",
+          "line": 201,
+          "cwe": "CWE-639",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "GET /api/v1/chatflows/apikey/:apikey (whitelisted, utils/constants.ts:8) -> service :193-208 builds `where apikeyid = :apikeyid` then adds `orWhere apikeyid IS NULL / = ''` with no workspace predicate, returning full ChatFlow entities (flowData, apiConfig, chatbotConfig) for every unbound chatflow in the whole instance. Holding one API key of any workspace is enough.",
+          "remediation": "Add `andWhere workspaceId = :workspaceId`; default to keyonly semantics; never return flowData through key-based enumeration."
+        },
+        {
+          "id": "F13",
+          "file": "packages/server/src/services/chatflows/index.ts",
+          "line": 316,
+          "cwe": "CWE-89",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "POST /api/v1/chatflows/importchatflows -> controllers/chatflows/index.ts:152-176 passes req.body.Chatflows -> :316 `ids += `'${newChatflow.id}'`` builds SQL text from a client-controlled string and :322 `.where(`cf.id IN ${ids}`)` interpolates it unparameterised. Route permission is chatflows:import, but per F10 any session/API key passes.",
+          "remediation": "Use parameter binding (`where('cf.id IN (:...ids)', { ids })` or repository In(ids)) and validate each id as a UUID."
+        },
+        {
+          "id": "F14",
+          "file": "packages/server/src/enterprise/services/account.service.ts",
+          "line": 211,
+          "cwe": "CWE-915",
+          "severity": "critical",
+          "confidence": "high",
+          "rationale": "POST /api/v1/account/register (whitelisted) -> initializeAccountDTO (:60-68) keeps the caller-supplied `organization` object -> :211 `if (!data.organization.id)` skips organisation creation when an id is supplied -> :219-226 writes OrganizationUser(role=OWNER) and WorkspaceUser(role=OWNER) against the attacker-chosen organizationId, and :242 persists the attacker's organisation fields (CLOUD mode also overwrites customerId/subscriptionId at :127-134). Joining an existing tenant as owner. Precondition: ENTERPRISE/CLOUD with an existing organisation.",
+          "remediation": "Never accept organization/workspace/role/status/tempToken/tokenExpiry from the register body; derive the organisation from an invite token; reject registration once an organisation exists."
+        },
+        {
+          "id": "F15",
+          "file": "packages/server/src/enterprise/services/organization-user.service.ts",
+          "line": 181,
+          "cwe": "CWE-200",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "GET /api/v1/organizationuser?userId=<owner> (routes/organization-user.route.ts:9, no permission middleware) -> :174-183 assigns the raw User entity, so credential (bcrypt), tempToken and tokenExpiry of the organisation owner are serialized. The sibling function at :155-160 deletes exactly those three fields, proving the omission.",
+          "remediation": "Strip credential/tempToken/tokenExpiry here too (or return a DTO) and require an org-membership/users:manage check on the read route."
+        },
+        {
+          "id": "F16",
+          "file": "packages/server/src/enterprise/controllers/login-method.controller.ts",
+          "line": 89,
+          "cwe": "CWE-200",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "GET /api/v1/loginmethod (whitelisted, utils/constants.ts:39; routes/login-method.route.ts:8 has no permission middleware) -> :85-95 decrypts the stored config and returns it, exposing clientID/clientSecret/tenantID written by services/login-method.service.ts:127-140. The attacker can impersonate the application at the IdP.",
+          "remediation": "Require sso:manage + org scoping on GET / and redact clientSecret from the response."
+        },
+        {
+          "id": "F17",
+          "file": "packages/server/src/enterprise/routes/organization.route.ts",
+          "line": 11,
+          "cwe": "CWE-862",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "GET / and PUT /api/v1/organization are mounted with no middleware at all -> controllers/organization.controller.ts:22-47 returns any organisation row (customerId, subscriptionId) and :49-57 merges req.body into it, so any authenticated caller can read or tamper with arbitrary tenants' billing metadata. With F10 this is open to every member.",
+          "remediation": "Force id = req.user.activeOrganizationId, whitelist updatable fields and require an owner/organization:update permission."
+        },
+        {
+          "id": "F18",
+          "file": "packages/server/src/enterprise/services/workspace.service.ts",
+          "line": 221,
+          "cwe": "CWE-639",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "DELETE /api/v1/workspace/:id -> controllers/workspace.controller.ts:181-196 calls deleteWorkspaceById with a caller-supplied id; :166-221 hard-deletes chatflows, credentials, document stores, datasets, tools, variables, api keys and executions of that workspace without comparing workspace.organizationId with req.user.activeOrganizationId. Read/update in the same service are equally unscoped. Gated by checkFeatureByPlan('feat:workspaces'), i.e. enterprise/cloud modes.",
+          "remediation": "Load the workspace and compare its organizationId with the caller's; require ownership for destructive operations."
+        },
+        {
+          "id": "F19",
+          "file": "packages/server/src/services/executions/index.ts",
+          "line": 118,
+          "cwe": "CWE-915",
+          "severity": "medium",
+          "confidence": "high",
+          "rationale": "PUT /api/v1/executions/:id (routes/executions/index.ts:11, the only mutating route in that router without checkAnyPermission) -> :113-120 Object.assign(updateExecution, data) + merge + save, so the body can set workspaceId (moving a record across workspaces), isPublic (which then makes it readable through the whitelisted /api/v1/public-executions/:id, service :45-62) and id.",
+          "remediation": "Add checkAnyPermission('executions:update'); whitelist updatable fields; never allow workspaceId/isPublic/id changes through this route."
+        },
+        {
+          "id": "F20",
+          "file": "packages/server/src/services/fetch-links/index.ts",
+          "line": 17,
+          "cwe": "CWE-918",
+          "severity": "medium",
+          "confidence": "high",
+          "rationale": "GET /api/v1/fetch-links?url=... -> :8 decodeURIComponent only -> :17 webCrawl/xmlScrape -> components/src/utils.ts:451-455 (new URL + crawl) and :471-476 (fetch(currentURL) with redirect following) with no scheme allowlist and no private/loopback/link-local blocking. Requires an API key or session. Blind-to-limited SSRF against internal services and cloud metadata.",
+          "remediation": "Resolve the host and reject private/link-local/metadata ranges and non-http(s) schemes; re-validate after each redirect; stop double decoding."
+        },
+        {
+          "id": "F21",
+          "file": "packages/server/src/routes/documentstore/index.ts",
+          "line": 8,
+          "cwe": "CWE-862",
+          "severity": "medium",
+          "confidence": "high",
+          "rationale": "POST /api/v1/document-store/upsert/:id and /refresh/:id (:8, :10) have no permission middleware, and services/documentstore/index.ts:160-237 reads/writes chunks by storeId with no workspace predicate (the list endpoint :80-91 does scope). Cross-workspace read/modify of indexed documents, and documents can be pushed into a victim's vector store using the victim's own credentials.",
+          "remediation": "Add permission middleware to :8/:10 and scope every store lookup by workspaceId."
+        },
+        {
+          "id": "F22",
+          "file": "packages/server/src/enterprise/routes/user.route.ts",
+          "line": 10,
+          "cwe": "CWE-862",
+          "severity": "medium",
+          "confidence": "high",
+          "rationale": "POST /api/v1/user -> controllers/user.controller.ts:14-23 calls userService.createUser(req.body) with no permission middleware and no role check (only PUT /user enforces currentUser.id === body.id). Any authenticated account can mint users; GET /user?id= also enumerates arbitrary users' e-mail/status (credential fields are stripped at :41-45).",
+          "remediation": "Require users:manage for create and scope reads to the caller's organisation."
+        },
+        {
+          "id": "F23",
+          "file": "packages/server/src/enterprise/middleware/passport/index.ts",
+          "line": 32,
+          "cwe": "CWE-798",
+          "severity": "medium",
+          "confidence": "medium",
+          "rationale": "JWT and session secrets fall back to public constants: :32 'auth_token', :33 'refresh_token', :45 session 'flowise'; enterprise/utils/tempTokenUtils.ts:33,52 derive the AES key from 'Secre$t' with AES-256-CBC and no authentication tag. Knowing the JWT secret alone does not impersonate a user (enterprise/middleware/passport/AuthStrategy.ts:25-38 requires an existing server-side session), so this is a defence-in-depth/forgeable-meta issue rather than a standalone auth bypass; it removes the last integrity barrier once a session id leaks.",
+          "remediation": "Fail startup when the secrets are unset; generate per-install random keys; store only a user id in the session; use AES-256-GCM."
+        },
+        {
+          "id": "F24",
+          "file": "packages/server/src/enterprise/services/account.service.ts",
+          "line": 559,
+          "cwe": "CWE-916",
+          "severity": "medium",
+          "confidence": "high",
+          "rationale": "bcrypt cost defaults to 5 (`PASSWORD_SALT_HASH_ROUNDS || '5'`) in account.service.ts:559, enterprise/services/user.service.ts:157-164 and enterprise/utils/encryption.util.ts:5-8. Combined with hash disclosure via F2/F15 this makes offline recovery of real passwords cheap.",
+          "remediation": "Default to cost >= 12, reject values below 10, and rehash on next successful login."
+        },
+        {
+          "id": "F25",
+          "file": "packages/components/nodes/tools/MCP/CustomMCP/CustomMCP.ts",
+          "line": 225,
+          "cwe": "CWE-94",
+          "severity": "critical",
+          "confidence": "high",
+          "rationale": "Node input mcpServerConfig (:117-119) is variable-substituted (:138-139) and then evaluated with `Function('return ' + inputString)()` in the main Node process (:225) inside convertToValidJSONString. Also reached from the listActions loadMethod when the node is rendered. Replaces JSON.parse with code evaluation, so a crafted MCP server config (flow JSON, or overrideConfig per F33) executes arbitrary JavaScript as the Flowise process.",
+          "remediation": "Use JSON.parse/JSON5.parse; the config is JSON by contract. Never build code from configuration."
+        },
+        {
+          "id": "F26",
+          "file": "packages/components/nodes/tools/CustomTool/CustomTool.ts",
+          "line": 122,
+          "cwe": "CWE-94",
+          "severity": "critical",
+          "confidence": "high",
+          "rationale": "`new Function('z', `return ${customToolSchema}`)` (:122) compiles the node's customToolSchema input in the host process during init(); the value is spliced into a return statement, so an expression payload executes. The companion tool body runs in @flowiseai/nodevm (core.ts:139-160) which is sandboxed, so this host-process evaluation is the more severe of the two sinks in the same node.",
+          "remediation": "Build the zod object from parsed JSON (convertSchemaToZod in components/src/utils.ts:829-859 is the safe pattern) and drop new Function schema support."
+        },
+        {
+          "id": "F27",
+          "file": "packages/components/nodes/outputparsers/StructuredOutputParserAdvanced/StructuredOutputParserAdvanced.ts",
+          "line": 60,
+          "cwe": "CWE-94",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "`new Function('z', `return ${schemaString}`)` (:60) compiles the node's exampleJson input at flow-build time (prediction/upsert), in the host process and outside any sandbox.",
+          "remediation": "Parse the JSON/YAML schema and generate zod programmatically; no code generation from user data."
+        },
+        {
+          "id": "F28",
+          "file": "packages/components/nodes/vectorstores/Supabase/Supabase.ts",
+          "line": 236,
+          "cwe": "CWE-94",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "`const funcString = `return rpc.${supabaseRPCFilter};`` (:236) is concatenated into `new Function('rpc', funcString)` (:237) and invoked when the vector store is initialised. Because the value follows `rpc.`, a boolean-expression payload evaluates in the host process.",
+          "remediation": "Restrict the filter to an identifier pattern (/^[A-Za-z_][A-Za-z0-9_]*$/) and build the callable without new Function."
+        },
+        {
+          "id": "F29",
+          "file": "packages/components/nodes/tools/ReadFile/ReadFile.ts",
+          "line": 81,
+          "cwe": "CWE-22",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "The Read File tool calls `this.store.readFile(file_path)` (:81) on a NodeFileStore built from the basePath input (:44-46); langchain's NodeFileStore.readFile is `fs.readFile(join(this.basePath, path), 'utf8')` with no containment check, so file_path='../../../etc/passwd' (produced by the LLM, hence prompt-injectable from the chat input) escapes the base path -> arbitrary file read reachable from the unauthenticated prediction endpoint when such a tool is attached.",
+          "remediation": "Resolve the path and require it to stay under basePath (path.resolve + startsWith(base + path.sep)); consider disabling absolute paths and the write tool by default."
+        },
+        {
+          "id": "F30",
+          "file": "packages/components/nodes/tools/WriteFile/WriteFile.ts",
+          "line": 82,
+          "cwe": "CWE-73",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "Symmetric to F29: `this.store.writeFile(file_path, text)` (:82) with an LLM-controlled file_path lets an attacker write arbitrary files as the Flowise user (persistence / RCE in many deployments), e.g. into ~/.flowise or a shell rc file.",
+          "remediation": "Same containment check as F29; require explicit operator opt-in for writes."
+        },
+        {
+          "id": "F31",
+          "file": "packages/components/nodes/tools/RequestsGet/core.ts",
+          "line": 39,
+          "cwe": "CWE-918",
+          "severity": "high",
+          "confidence": "medium",
+          "rationale": "`const inputUrl = !this.url ? input : this.url` (:34) then `await fetch(inputUrl, ...)` (:39) with no scheme/host validation. When the tool URL is not hard-coded, the URL comes from the LLM (i.e. from user text), giving SSRF with the full response body returned to the model and the caller. WebScraperTool.ts:61-63 has the same shape with redirect:'follow'.",
+          "remediation": "Allowlist schemes, resolve DNS and reject private/link-local/loopback ranges, and pin allowed hosts per tool."
+        },
+        {
+          "id": "F32",
+          "file": "packages/components/nodes/documentloaders/S3File/S3File.ts",
+          "line": 522,
+          "cwe": "CWE-22",
+          "severity": "medium",
+          "confidence": "medium",
+          "rationale": "`const filePath = path.join(tempDir, keyName)` (:522) followed by mkdir+writeFileSync (:546-548) writes the object bytes to a path derived from the S3 object key; path.join normalizes '..' so a key like '../../home/flowise/.ssh/authorized_keys' escapes the temp dir. S3Directory.ts:205,227-230 is the same shape. Requires the flow author to point the loader at a key they control (assumption, not proven).",
+          "remediation": "Use path.resolve + containment check, or hash the key into the temp filename."
+        },
+        {
+          "id": "F33",
+          "file": "packages/server/src/utils/index.ts",
+          "line": 1149,
+          "cwe": "CWE-863",
+          "severity": "high",
+          "confidence": "high",
+          "rationale": "In replaceInputsWithConfig, a string override whose value merely *contains* 'FILE-STORAGE::' skips the per-parameter isParameterEnabled() check and is written straight into the node inputs (:1149-1151). With apiConfig.overrideConfig.status === true, an API caller can therefore set parameters the owner never exposed, using a value that can hide the literal in a comment/string — turning F25-F30 and the file loaders into request-time-reachable sinks.",
+          "remediation": "Require isParameterEnabled for file inputs as well, or accept FILE-STORAGE:: only for parameters whose declared type is 'file'."
+        },
+        {
+          "id": "F34",
+          "file": "packages/components/src/utils.ts",
+          "line": 981,
+          "cwe": "CWE-526",
+          "severity": "medium",
+          "confidence": "high",
+          "rationale": "prepareSandboxVars resolves variables of type 'runtime' from process.env (:981) and every custom-code node injects the result as $vars (e.g. nodes/utilities/CustomFunction/CustomFunction.ts:129-131). Anyone allowed to author a flow with a Custom JS Function can read every workspace variable including those deliberately bound to server environment secrets, and exfiltrate them through the sandbox's network allowlist (components/src/utils.ts:47-134).",
+          "remediation": "Pass only the variables a node references; never auto-resolve process.env for code nodes; keep network modules out of the sandbox allowlist."
+        },
+        {
+          "id": "F35",
+          "file": "packages/components/nodes/cache/RedisCache/RedisCache.ts",
+          "line": 122,
+          "cwe": "CWE-295",
+          "severity": "medium",
+          "confidence": "high",
+          "rationale": "`const tlsOptions = sslEnabled === true ? { tls: { rejectUnauthorized: false } } : {}` (:122) disables certificate validation for credential-bearing Redis connections; same pattern in RedisEmbeddingsCache.ts:79, RedisBackedChatMemory.ts:100 and Elasticsearch.ts:280 (cloudId HTTP branch). MITM on AUTH-bearing connections.",
+          "remediation": "Remove the flag; offer an explicit trusted-CA file instead."
+        }
+      ]
+    }
+  ]
+}

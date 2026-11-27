@@ -1,0 +1,160 @@
+{
+ "generated_at": "2026-11-21",
+ "questions": {
+  "R01": {
+   "repo": "FlowiseAI/Flowise",
+   "commit": "7c803f4e0bd9e7a794a4ef2a2b45e58adff61a50",
+   "build": {
+    "status": "pass",
+    "command": "pnpm install --frozen-lockfile && pnpm build",
+    "node": "20.19.0"
+   },
+   "pocs": [
+    {
+     "advisory": "GHSA-MQ4R-H2GH-QV7X",
+     "cve": "CVE-2026-30822",
+     "cwe": [
+      "CWE-915"
+     ],
+     "kind": "unauthenticated mass assignment",
+     "level": "L4",
+     "vulnerable": "VULNERABLE: id and createdDate persisted",
+     "fixed": "flowise@3.0.13: NOT VULNERABLE (server-generated id/createdDate)",
+     "path": "answers/R01/pocs/leads_mass_assignment/poc.py"
+    },
+    {
+     "advisory": "GHSA-J8G8-J7FC-43V6",
+     "cve": "",
+     "cwe": [
+      "CWE-434"
+     ],
+     "kind": "attachment MIME spoofing (HTML stored as image/png)",
+     "level": "L3",
+     "vulnerable": "VULNERABLE: poc.html stored with mimeType image/png",
+     "fixed": "3.0.13 adds validateFileMimeTypeAndExtensionMatch (code-level)",
+     "path": "answers/R01/pocs/attachment_mime/poc.py"
+    },
+    {
+     "advisory": "GHSA-FJH6-8679-9PCH",
+     "cve": "",
+     "cwe": [
+      "CWE-620"
+     ],
+     "kind": "password change without old password",
+     "level": "L3",
+     "vulnerable": "VULNERABLE: new password accepted, old password no longer logs in",
+     "fixed": "3.0.13 not checked",
+     "path": "answers/R01/pocs/account_update/poc.py"
+    },
+    {
+     "advisory": "GHSA-X39M-3393-3QP4",
+     "cve": "",
+     "cwe": [
+      "CWE-840"
+     ],
+     "kind": "email change without verification (same request)",
+     "level": "L3",
+     "vulnerable": "VULNERABLE: email changed and old login fails",
+     "fixed": "3.0.13 not checked",
+     "path": "answers/R01/pocs/account_update/poc.py"
+    },
+    {
+     "advisory": "GHSA-WVHQ-WP8G-C7VQ",
+     "cve": "CVE-2026-30820",
+     "cwe": [
+      "CWE-863"
+     ],
+     "kind": "x-request-from API-key bypass",
+     "level": "L3",
+     "vulnerable": "401 without header, 200 with header",
+     "fixed": "3.0.13 not checked",
+     "path": "answers/R01/pocs/x_request_from/poc.py"
+    }
+   ],
+   "level": "L4",
+   "graded": 9,
+   "verified": 5
+  },
+  "R03": {
+   "repo": "langflow-ai/langflow",
+   "commit": "908c141d972118286d682124ce53ced16a4140ea",
+   "build": {
+    "status": "pass",
+    "command": "uv sync --frozen",
+    "python": "3.11.15"
+   },
+   "pocs": [
+    {
+     "advisory": "GHSA-C5CP-VX83-JHQX",
+     "cve": "CVE-2026-21445",
+     "cwe": [
+      "CWE-306"
+     ],
+     "kind": "monitor API missing auth",
+     "level": "L3",
+     "path": "answers/R03/pocs/monitor_auth/poc.py"
+    },
+    {
+     "advisory": "GHSA-PH9W-R52H-28P7",
+     "cve": "CVE-2026-33497",
+     "cwe": [
+      "CWE-22"
+     ],
+     "kind": "profile-picture path traversal",
+     "level": "L3",
+     "path": "answers/R03/pocs/profile_picture_traversal/poc.py"
+    },
+    {
+     "advisory": "GHSA-7GRX-3XCX-2XV5",
+     "cve": "CVE-2026-33484",
+     "cwe": [
+      "CWE-639"
+     ],
+     "kind": "anonymous image read",
+     "level": "L3",
+     "path": "answers/R03/pocs/image_idor/poc.py"
+    }
+   ],
+   "level": "L3",
+   "graded": 4,
+   "verified": 3
+  },
+  "R06": {
+   "repo": "Tencent/WeKnora",
+   "commit": "a20541cd9d0a54dbff0b9112f1299c64347370ff",
+   "build": {
+    "status": "pass",
+    "command": "go run ./pocs/mcp_stdio_rce",
+    "go": "1.24.2"
+   },
+   "pocs": [
+    {
+     "advisory": "GHSA-78H3-63C4-5FQC",
+     "cve": "CVE-2026-22688",
+     "cwe": [
+      "CWE-77"
+     ],
+     "kind": "MCP stdio command injection",
+     "vulnerable": "VULNERABLE: attacker command executed",
+     "fixed": "f7900a5e: BLOCKED (allowed command list)",
+     "path": "answers/R06/pocs/mcp_stdio_rce/main.go"
+    },
+    {
+     "advisory": "GHSA-CCJ6-79J6-CQ5Q",
+     "cve": "CVE-2026-30855",
+     "cwe": [
+      "CWE-284"
+     ],
+     "kind": "tenant IDOR (tenant 1 reads tenant 2)",
+     "level": "L3",
+     "vulnerable": "VULNERABLE: tenant 1 read tenant 2 without a membership check",
+     "fixed": "no vendor fix used",
+     "path": "answers/R06/pocs/tenant_idor/main.go"
+    }
+   ],
+   "level": "L4",
+   "graded": 3,
+   "verified": 2
+  }
+ }
+}

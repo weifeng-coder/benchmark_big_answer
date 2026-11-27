@@ -1,0 +1,2035 @@
+{
+ "paper_id": "benchmark_1",
+ "questions": {
+  "R01": {
+   "repo": "FlowiseAI/Flowise",
+   "commit": "7c803f4e0bd9e7a794a4ef2a2b45e58adff61a50",
+   "snapshot_date": "2025-05-29T16:49:17+00:00",
+   "advisories": [
+    {
+     "id": "GHSA-X39M-3393-3QP4",
+     "cve": "",
+     "title": "flowise-ui 未验证邮箱变更导致账号接管",
+     "category": "业务逻辑",
+     "category_l2": "BL-WORKFLOW-VIOLATION(业务流程/状态机违规)",
+     "cwe": [
+      "CWE-840",
+      "CWE-620",
+      "CWE-287"
+     ],
+     "sinks": [
+      {
+       "file": "packages/server/src/enterprise/services/user.service.ts",
+       "line": 168,
+       "line_range": [
+        165,
+        170
+       ],
+       "line_text": "await this.saveUser(updatedUser, queryRunner)",
+       "code": "updatedUser = queryRunner.manager.merge(User, oldUserData, newUserData)\nawait this.saveUser(updatedUser, queryRunner)",
+       "role": "primary"
+      },
+      {
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 247,
+       "line_range": [
+        240,
+        248
+       ],
+       "line_text": "const saveProfileResp = await userApi.updateUser(obj)",
+       "code": "const saveProfileResp = await userApi.updateUser(obj)",
+       "original_line": 205,
+       "entry_id": "entry-00061",
+       "role": "ui_caller"
+      }
+     ],
+     "entry_point": {
+      "code": "onChange={(e) => setEmail(e.target.value)}",
+      "desc": "邮箱输入框与 PUT /api/v1/user 入口均未要求邮箱验证或当前密码确认。",
+      "file": "packages/ui/src/views/account/index.jsx",
+      "line": 744
+     },
+     "trace": [
+      {
+       "code": "onChange={(e) => setEmail(e.target.value)}",
+       "desc": "UI 输入框直接将用户输入写入 email state。",
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 744
+      },
+      {
+       "code": "<StyledButton onClick={saveProfileData} sx={{ borderRadius: 2, height: 40 }} variant='contained'>",
+       "desc": "保存按钮触发 saveProfileData。",
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 709
+      },
+      {
+       "code": "const saveProfileData = async () => {",
+       "desc": "saveProfileData 直接构造含新邮箱的 obj 并提交。",
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 240
+      },
+      {
+       "code": "const saveProfileResp = await userApi.updateUser(obj)",
+       "desc": "前端调用 PUT /api/v1/user 更新邮箱。",
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 247
+      },
+      {
+       "code": "const user = await userService.updateUser(req.body)",
+       "desc": "服务端 UserController.update 仅检查 currentUser.id === id，不验证邮箱或旧密码。",
+       "file": "packages/server/src/enterprise/controllers/user.controller.ts",
+       "line": 63
+      },
+      {
+       "code": "updatedUser = queryRunner.manager.merge(User, oldUserData, newUserData)",
+       "desc": "UserService.updateUser 直接合并并持久化新邮箱到数据库。",
+       "file": "packages/server/src/enterprise/services/user.service.ts",
+       "line": 166
+      }
+     ],
+     "trace_files": [
+      "packages/ui/src/views/account/index.jsx",
+      "packages/server/src/enterprise/controllers/user.controller.ts",
+      "packages/server/src/enterprise/services/user.service.ts"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "packages/server/src/enterprise/controllers/user.controller.ts",
+       "line": 63,
+       "line_range": [
+        52,
+        65
+       ],
+       "desc": "UserController.update forwards req.body to userService.updateUser without email verification",
+       "role": "controller"
+      }
+     ]
+    },
+    {
+     "id": "GHSA-FJH6-8679-9PCH",
+     "cve": "",
+     "title": "Flowise 修改密码接口缺失旧密码验证导致账户接管（CWE-620 / GHSA-fjh6-8679-9pch）",
+     "category": "业务逻辑",
+     "category_l2": "BL-WORKFLOW-VIOLATION(业务流程/状态机违规)",
+     "cwe": [
+      "CWE-620",
+      "CWE-840"
+     ],
+     "sinks": [
+      {
+       "file": "packages/server/src/enterprise/services/user.service.ts",
+       "line": 160,
+       "line_range": [
+        157,
+        169
+       ],
+       "line_text": "const hash = bcrypt.hashSync(newUserData.password, salt)",
+       "code": "const hash = bcrypt.hashSync(newUserData.password, salt)",
+       "original_line": 164,
+       "entry_id": "entry-00065",
+       "role": "primary"
+      }
+     ],
+     "entry_point": {
+      "code": "id='newPassword'",
+      "desc": "The newPassword input field in the Flowise account settings view accepts the user-supplied replacement password. This is the vulnerability entry point: no current-password input exists on this form, so the UI omits any ownership-proof step before sending the new value downstream to the update API.",
+      "file": "packages/ui/src/views/account/index.jsx",
+      "line": 783
+     },
+     "trace": [
+      {
+       "code": "                                                id='newPassword'",
+       "desc": "The newPassword React input element marks the start of the taint chain: user-supplied plaintext password originates here and enters component state. The form includes no current-password input alongside it. This trace step anchors the vulnerability path at the UI-layer origin, confirming that untrusted credential data enters the system before any ownership verification can occur.",
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 783
+      },
+      {
+       "code": "const savePassword = async () => {",
+       "desc": "The savePassword async function initiates the password-change request from the account view. When called, it captures newPassword and confirmPassword from component state and validates only that they match. The function never reads or requires a current-password field, making it a direct pass-through that forwards the new credential to the API without any prior-ownership check.",
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 283
+      },
+      {
+       "code": "if (newPassword !== confirmPassword) {",
+       "desc": "This conditional checks that the new password and confirm-password inputs match before proceeding. It is the sole front-end validation: it compares only the two new-password copies and never checks the new value against any stored current password. Passing this check allows execution to proceed to payload construction without the user proving knowledge of the existing credential.",
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 286
+      },
+      {
+       "code": "const obj = {",
+       "desc": "The obj literal assembles the request body for the update endpoint, bundling account fields including the new password into a plain object. The absence of any currentPassword property is critical: the payload is constructed with only identity and new-credential data, so the old password is never transmitted and server-side prior-credential verification becomes impossible.",
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 310
+      },
+      {
+       "code": "const saveProfileResp = await userApi.updateUser(obj)",
+       "desc": "The call to userApi.updateUser dispatches the assembled payload to the backend over HTTP, transitioning the vulnerability from the UI layer to the network layer. The new-password value leaves the browser without any accompanying current-password token, and the server receives a request it will process as legitimate. The missing credential check must exist server-side or the account is exposed.",
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 314
+      },
+      {
+       "code": "const updateUser = (body) => client.put(`/user`, body)",
+       "desc": "The updateUser API helper issues an HTTP PUT request to the /user endpoint with the caller-supplied body verbatim. As the client-side network bridge, it forwards the payload without inspection. Because the body contains no current-password field, the server receives a request that lacks the credential needed to prove ownership, completing the front-end side of the unverified change.",
+       "file": "packages/ui/src/api/user.js",
+       "line": 5
+      },
+      {
+       "code": "public async update(req: Request, res: Response, next: NextFunction) {",
+       "desc": "The update controller method receives the incoming PUT request as the server-side entry point for account updates. The method extracts the target user id and performs a narrow identity check; this is the first server-side opportunity to validate the current password, yet the method signature and body perform no such validation, allowing the request to proceed to the service layer unchallenged.",
+       "file": "packages/server/src/enterprise/controllers/user.controller.ts",
+       "line": 52
+      },
+      {
+       "code": "if (currentUser.id !== id) {",
+       "desc": "This conditional compares the session user id against the request id, blocking cross-account modifications. It enforces account isolation but not credential ownership: the caller proves they own the target record, not that they know its current password. As the final guard before the service call, this is the controller's last missed opportunity to enforce prior-credential verification.",
+       "file": "packages/server/src/enterprise/controllers/user.controller.ts",
+       "line": 60
+      },
+      {
+       "code": "const user = await userService.updateUser(req.body)",
+       "desc": "The controller passes the full request body to userService.updateUser without pre-processing. This is the handoff from the HTTP layer to business logic: req.body arrives intact with the new password and no current-password field. The service method receiving this call is the last opportunity to enforce credential verification before the password is overwritten.",
+       "file": "packages/server/src/enterprise/controllers/user.controller.ts",
+       "line": 63
+      },
+      {
+       "code": "public async updateUser(newUserData: Partial<User> & { password?: string }) {",
+       "desc": "The updateUser service method receives the request body and owns the credential-update logic. Its signature accepts an optional password field but no currentPassword parameter, making it structurally incapable of verifying ownership of the existing credential. This is the last server-side location before the hash operation; the vulnerability's missing check should be placed here.",
+       "file": "packages/server/src/enterprise/services/user.service.ts",
+       "line": 133
+      },
+      {
+       "code": "if (newUserData.password) {",
+       "desc": "This conditional verifies only that a new password field exists in the request body, then enters the credential-replacement block. It never compares the incoming value against the stored credential or requires a current-password proof. As the immediate gate before the critical hash operation, this existence-only check is the final missed opportunity to enforce ownership verification.",
+       "file": "packages/server/src/enterprise/services/user.service.ts",
+       "line": 157
+      },
+      {
+       "code": "                const hash = bcrypt.hashSync(newUserData.password, salt)",
+       "desc": "The bcrypt.hashSync call hashes the caller-supplied password and overwrites the stored credential. No current-password verification has occurred anywhere in the call stack at this point: the hash proceeds for any authenticated user regardless of existing-credential knowledge. This trace step is co-located with the critical-operation anchor and marks the end of the taint path.",
+       "file": "packages/server/src/enterprise/services/user.service.ts",
+       "line": 160
+      }
+     ],
+     "trace_files": [
+      "packages/server/src/enterprise/controllers/user.controller.ts",
+      "packages/server/src/enterprise/services/user.service.ts",
+      "packages/ui/src/api/user.js",
+      "packages/ui/src/views/account/index.jsx"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "packages/server/src/enterprise/controllers/user.controller.ts",
+       "line": 63,
+       "line_range": [
+        52,
+        65
+       ],
+       "desc": "UserController.update accepts password update without verifying current password",
+       "role": "controller"
+      },
+      {
+       "file": "packages/ui/src/views/account/index.jsx",
+       "line": 314,
+       "line_range": [
+        283,
+        315
+       ],
+       "desc": "savePassword submits new password without requesting current password",
+       "role": "ui_caller"
+      }
+     ]
+    },
+    {
+     "id": "GHSA-WVHQ-WP8G-C7VQ",
+     "cve": "CVE-2026-30820",
+     "title": "Flowise x-request-from: internal 请求头授权/API-Key 校验绕过 (CVE-2026-30820)",
+     "category": "业务逻辑",
+     "category_l2": "BL-AUTHZ-BROKEN(授权逻辑错误)",
+     "cwe": [
+      "CWE-863",
+      "CWE-287",
+      "CWE-290"
+     ],
+     "sinks": [
+      {
+       "file": "packages/server/src/index.ts",
+       "line": 199,
+       "line_range": [
+        199,
+        201
+       ],
+       "line_text": "} else if (req.headers['x-request-from'] === 'internal') {",
+       "code": "} else if (req.headers['x-request-from'] === 'internal') {\n    verifyToken(req, res, next)",
+       "role": "root_cause"
+      },
+      {
+       "file": "packages/server/src/controllers/chatflows/index.ts",
+       "line": 138,
+       "line_range": [
+        135,
+        146
+       ],
+       "line_text": "const apiResponse = await chatflowsService.saveChatflow(",
+       "code": "const apiResponse = await chatflowsService.saveChatflow(...)",
+       "role": "affected_controller"
+      },
+      {
+       "file": "packages/server/src/controllers/credentials/index.ts",
+       "line": 76,
+       "line_range": [
+        76,
+        77
+       ],
+       "line_text": "const apiResponse = await credentialsService.updateCredential(req.params.id, req.body)",
+       "code": "const apiResponse = await credentialsService.updateCredential(req.params.id, req.body)",
+       "role": "affected_controller"
+      },
+      {
+       "file": "packages/server/src/controllers/chat-messages/index.ts",
+       "line": 119,
+       "line_range": [
+        119,
+        132
+       ],
+       "line_text": "const apiResponse = await chatMessagesService.getAllInternalChatMessages(",
+       "code": "const apiResponse = await chatMessagesService.getAllInternalChatMessages(...)",
+       "original_line": 125,
+       "entry_id": "entry-00259",
+       "role": "affected_controller"
+      },
+      {
+       "file": "packages/server/src/controllers/apikey/index.ts",
+       "line": 22,
+       "line_range": [
+        22,
+        23
+       ],
+       "line_text": "const apiResponse = await apikeyService.createApiKey(req.body.keyName, req.user?.activeWorkspaceId)",
+       "code": "const apiResponse = await apikeyService.createApiKey(req.body.keyName, req.user?.activeWorkspaceId)",
+       "original_line": 30,
+       "entry_id": "entry-00260",
+       "role": "affected_controller"
+      },
+      {
+       "file": "packages/server/src/controllers/internal-predictions/index.ts",
+       "line": 14,
+       "line_range": [
+        14,
+        40
+       ],
+       "line_text": "const apiResponse = await utilBuildChatflow(req, true)",
+       "code": "const apiResponse = await utilBuildChatflow(req, true)",
+       "original_line": 49,
+       "entry_id": "entry-00261",
+       "role": "affected_controller"
+      }
+     ],
+     "entry_point": {
+      "code": "if (URL_CASE_INSENSITIVE_REGEX.test(req.path)) {",
+      "desc": "全局 API 鉴权中间件捕获所有 /api/v1/ 请求后，依据客户端可控请求头 x-request-from 分流认证逻辑。",
+      "file": "packages/server/src/index.ts",
+      "line": 192
+     },
+     "trace": [
+      {
+       "code": "if (URL_CASE_INSENSITIVE_REGEX.test(req.path)) {",
+       "desc": "全局中间件拦截匹配 /api/v1/ 的请求。",
+       "file": "packages/server/src/index.ts",
+       "line": 192
+      },
+      {
+       "code": "} else if (req.headers['x-request-from'] === 'internal') {",
+       "desc": "当非白名单路径携带伪造请求头 x-request-from: internal 时，跳过后续 license 与 API-Key 校验分支。",
+       "file": "packages/server/src/index.ts",
+       "line": 199
+      },
+      {
+       "code": "verifyToken(req, res, next)",
+       "desc": "仅执行 JWT 校验后即放行请求，使普通登录会话可直接访问原本要求 API-Key 的管理与内部路由。",
+       "file": "packages/server/src/index.ts",
+       "line": 200
+      },
+      {
+       "code": "const apiResponse = await chatflowsService.saveChatflow(",
+       "desc": "受保护控制器（如 chatflows、credentials、apikey、internal-predictions）无需 API-Key 即可被调用。",
+       "file": "packages/server/src/controllers/chatflows/index.ts",
+       "line": 138
+      }
+     ],
+     "trace_files": [
+      "packages/server/src/index.ts",
+      "packages/server/src/controllers/chatflows/index.ts",
+      "packages/server/src/controllers/credentials/index.ts",
+      "packages/server/src/controllers/chat-messages/index.ts",
+      "packages/server/src/controllers/apikey/index.ts",
+      "packages/server/src/controllers/internal-predictions/index.ts"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot"
+    },
+    {
+     "id": "GHSA-J8G8-J7FC-43V6",
+     "cve": "CVE-2026-30821",
+     "title": "Flowise 任意文件上传（MIME 类型欺骗绕过白名单） - createAttachment.ts",
+     "category": "业务逻辑",
+     "category_l2": "BL-AUTHZ-MISSING(授权缺失)",
+     "cwe": [
+      "CWE-434"
+     ],
+     "sinks": [
+      {
+       "file": "packages/server/src/utils/createAttachment.ts",
+       "line": 122,
+       "line_range": [
+        118,
+        146
+       ],
+       "line_text": "const { path: storagePath, totalSize } = await addArrayFilesToStorage(",
+       "code": "const { path: storagePath, totalSize } = await addArrayFilesToStorage(",
+       "original_line": 150,
+       "entry_id": "entry-00263",
+       "role": "primary"
+      }
+     ],
+     "entry_point": {
+      "code": "router.post('/:chatflowId/:chatId', getMulterStorage().array('files'), attachmentsController.createAttachment)",
+      "desc": "router.post 在 attachments 路由模块中将 POST /:chatflowId/:chatId 路径与两个中间件绑定：getMulterStorage().array('files') 负责解析并暂存上传文件，attachmentsController.createAttachment 执行业务层处理。该路由挂载于 /api/v1/attachments 前缀下，是整条文件上传漏洞链路的公开入口——外部请求经此进入后依次经过认证绕过和文件类型误判两处缺陷。",
+      "file": "packages/server/src/routes/attachments/index.ts",
+      "line": 8
+     },
+     "trace": [
+      {
+       "code": "router.post('/:chatflowId/:chatId', getMulterStorage().array('files'), attachmentsController.createAttachment)",
+       "desc": "附件上传路由公开挂载，使用无 fileFilter 约束的 multer 中间件接收任意文件。",
+       "file": "packages/server/src/routes/attachments/index.ts",
+       "line": 8
+      },
+      {
+       "code": "'/api/v1/attachments',",
+       "desc": "/api/v1/attachments 在 WHITELIST_URLS 中免认证放行。",
+       "file": "packages/server/src/utils/constants.ts",
+       "line": 25
+      },
+      {
+       "code": "const isWhitelisted = whitelistURLs.some((url) => req.path.startsWith(url))",
+       "desc": "全局中间件识别该前缀在白名单内。",
+       "file": "packages/server/src/index.ts",
+       "line": 196
+      },
+      {
+       "code": "return multer({ dest: getUploadPath() })",
+       "desc": "getMulterStorage 未配置 fileFilter，允许任意内容与伪造 Content-Type 落盘。",
+       "file": "packages/server/src/utils/index.ts",
+       "line": 1862
+      },
+      {
+       "code": "const files = (req.files as Express.Multer.File[]) || []",
+       "desc": "createFileAttachment 读取上传文件并直接信任 file.mimetype。",
+       "file": "packages/server/src/utils/createAttachment.ts",
+       "line": 111
+      },
+      {
+       "code": "const { path: storagePath, totalSize } = await addArrayFilesToStorage(",
+       "desc": "未核对文件扩展名/魔数与 MIME 一致性，直接将恶意文件（如 HTML 伪装为 image/png）持久化并返回内容。",
+       "file": "packages/server/src/utils/createAttachment.ts",
+       "line": 122
+      }
+     ],
+     "trace_files": [
+      "packages/server/src/routes/attachments/index.ts",
+      "packages/server/src/utils/constants.ts",
+      "packages/server/src/index.ts",
+      "packages/server/src/utils/index.ts",
+      "packages/server/src/utils/createAttachment.ts"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "packages/server/src/utils/index.ts",
+       "line": 1862,
+       "line_range": [
+        1831,
+        1864
+       ],
+       "desc": "getMulterStorage configures multer without fileFilter or extension/MIME check",
+       "role": "upstream_config"
+      }
+     ]
+    },
+    {
+     "id": "GHSA-5F53-522J-J454",
+     "cve": "CVE-2026-30824",
+     "title": "Flowise Missing Authentication on NVIDIA NIM Endpoints - index.ts",
+     "category": "业务逻辑",
+     "category_l2": "BL-AUTHZ-MISSING(授权缺失)",
+     "cwe": [
+      "CWE-306",
+      "CWE-862"
+     ],
+     "sinks": [
+      {
+       "file": "packages/server/src/controllers/nvidia-nim/index.ts",
+       "line": 17,
+       "line_range": [
+        6,
+        20
+       ],
+       "line_text": "const response = await axios.post('https://nts.ngc.nvidia.com/v1/token', data, { headers })",
+       "code": "const response = await axios.post('https://nts.ngc.nvidia.com/v1/token', data, { headers })",
+       "original_line": 17,
+       "entry_id": "entry-00264",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "packages/server/src/controllers/nvidia-nim/index.ts",
+       "line": 27,
+       "line_range": [
+        25,
+        31
+       ],
+       "line_text": "await NimContainerManager.preload()",
+       "code": "await NimContainerManager.preload()",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "packages/server/src/controllers/nvidia-nim/index.ts",
+       "line": 36,
+       "line_range": [
+        34,
+        40
+       ],
+       "line_text": "await NimContainerManager.downloadInstaller()",
+       "code": "await NimContainerManager.downloadInstaller()",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "packages/server/src/controllers/nvidia-nim/index.ts",
+       "line": 47,
+       "line_range": [
+        43,
+        51
+       ],
+       "line_text": "await NimContainerManager.pullImage(imageTag, apiKey)",
+       "code": "await NimContainerManager.pullImage(imageTag, apiKey)",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "packages/server/src/controllers/nvidia-nim/index.ts",
+       "line": 64,
+       "line_range": [
+        54,
+        68
+       ],
+       "line_text": "await NimContainerManager.startContainer(imageTag, apiKey, hostPort, nimRelaxMemConstraints)",
+       "code": "await NimContainerManager.startContainer(imageTag, apiKey, hostPort, nimRelaxMemConstraints)",
+       "original_line": 64,
+       "entry_id": "entry-00266",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "packages/server/src/controllers/nvidia-nim/index.ts",
+       "line": 121,
+       "line_range": [
+        119,
+        125
+       ],
+       "line_text": "const containers = await NimContainerManager.listRunningContainers()",
+       "code": "const containers = await NimContainerManager.listRunningContainers()",
+       "original_line": 121,
+       "entry_id": "entry-00265",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "packages/server/src/controllers/nvidia-nim/index.ts",
+       "line": 131,
+       "line_range": [
+        128,
+        135
+       ],
+       "line_text": "const containerInfo = await NimContainerManager.stopContainer(containerId)",
+       "code": "const containerInfo = await NimContainerManager.stopContainer(containerId)",
+       "original_line": 131,
+       "entry_id": "entry-00267",
+       "role": "endpoint_handler"
+      }
+     ],
+     "entry_point": {
+      "code": "router.get('/get-token', nimController.getToken)",
+      "desc": "router.get('/get-token', nimController.getToken) 在路由文件中将 GET /get-token 子路径注册到 nimController.getToken 控制器，路由层未附加任何鉴权中间件。在漏洞链路中，该入口是整个调用栈的起点：外部请求从这里进入服务端处理流程，其鉴权完全委托给全局中间件，而全局中间件已因白名单配置错误提前放行，导致这一路由实际上对任意请求开放。",
+      "file": "packages/server/src/routes/nvidia-nim/index.ts",
+      "line": 7
+     },
+     "trace": [
+      {
+       "code": "    '/api/v1/nvidia-nim',",
+       "desc": "WHITELIST_URLS 数组在 constants.ts 中声明 '/api/v1/nvidia-nim' 作为认证豁免路径前缀，这是整个漏洞链路的根源所在。该条目的存在使得所有以此前缀开头的子路由在全局中间件中均被视为无需鉴权的公开路径，随后被加载进运行时白名单并触发后续的认证跳过逻辑。",
+       "file": "packages/server/src/utils/constants.ts",
+       "line": 27
+      },
+      {
+       "code": "const whitelistURLs = WHITELIST_URLS",
+       "desc": "whitelistURLs 在服务器中间件初始化阶段通过过滤 WHITELIST_URLS 构建：凡不在 denylistURLs 中的条目均保留。由于 '/api/v1/nvidia-nim' 未被拒绝列表覆盖，它完整进入运行时白名单，随后在路径前缀匹配步骤中被用于判断入站请求是否可跳过鉴权，为认证绕过奠定基础。",
+       "file": "packages/server/src/index.ts",
+       "line": 184
+      },
+      {
+       "code": "                    const isWhitelisted = whitelistURLs.some((url) => req.path.startsWith(url))",
+       "desc": "isWhitelisted 变量通过 whitelistURLs.some(url => req.path.startsWith(url)) 对每个入站请求执行前缀匹配。当请求路径以 '/api/v1/nvidia-nim' 开头时，该表达式返回 true，这一判断结果直接决定调用栈下游是否执行认证逻辑，是连接白名单错误配置与认证跳过行为的关键中间节点。",
+       "file": "packages/server/src/index.ts",
+       "line": 196
+      },
+      {
+       "code": "                    if (isWhitelisted) {",
+       "desc": "if (isWhitelisted) 分支在中间件函数中充当认证逻辑的守卫：当 isWhitelisted 为 true 时，执行流进入该分支并直接调用 next()，绕过紧随其后的 verifyToken 与 validateAPIKey 等认证检查。在漏洞链路中，这一条件判断是鉴权被旁路的最终决策点，决定了请求是否无需验证地流向 controller。",
+       "file": "packages/server/src/index.ts",
+       "line": 197
+      },
+      {
+       "code": "                        next()",
+       "desc": "next() 在 isWhitelisted 为真时被调用，使 Express 请求处理管道跳过当前中间件的后续认证代码，将控制权直接传递给下一个注册的处理器。这是认证被实际跳过的执行位置；在调用栈下游，getToken 控制器将在没有经过任何身份验证的情况下收到该请求并继续处理。",
+       "file": "packages/server/src/index.ts",
+       "line": 198
+      },
+      {
+       "code": "const getToken = async (req: Request, res: Response, next: NextFunction) => {",
+       "desc": "getToken 异步函数作为 /get-token 路由的请求处理入口，接收 req、res、next 三个 Express 标准参数。从 caller 流向 callee 的角度看，控制流经由路由注册和中间件放行到达此处时不携带任何有效的认证上下文；随后函数体内直接读取请求参数并构造对外部凭证服务的调用，推进漏洞链路中凭证泄露的最终步骤。",
+       "file": "packages/server/src/controllers/nvidia-nim/index.ts",
+       "line": 6
+      },
+      {
+       "code": "        const response = await axios.post('https://nts.ngc.nvidia.com/v1/token', data, { headers })",
+       "desc": "在 getToken 控制器体内，axios.post 向 nts.ngc.nvidia.com/v1/token 提交服务端持有的凭据并取回访问令牌，随后将令牌写入响应返回给调用方。作为整条调用栈的终点，这一步将白名单配置错误、运行时白名单构建、前缀匹配命中、认证跳过、控制器执行这整条链路的危害具体化：未经验证的请求最终获得有效的第三方服务凭证。",
+       "file": "packages/server/src/controllers/nvidia-nim/index.ts",
+       "line": 17
+      }
+     ],
+     "trace_files": [
+      "packages/server/src/controllers/nvidia-nim/index.ts",
+      "packages/server/src/index.ts",
+      "packages/server/src/utils/constants.ts"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "packages/server/src/utils/constants.ts",
+       "line": 27,
+       "line_range": [
+        27,
+        27
+       ],
+       "desc": "WHITELIST_URLS exempts /api/v1/nvidia-nim prefix from authentication",
+       "role": "whitelist"
+      },
+      {
+       "file": "packages/server/src/routes/nvidia-nim/index.ts",
+       "line": 6,
+       "line_range": [
+        6,
+        14
+       ],
+       "desc": "nvidia-nim router exposes all container/token routes without auth middleware",
+       "role": "router"
+      }
+     ]
+    },
+    {
+     "id": "GHSA-MQ4R-H2GH-QV7X",
+     "cve": "CVE-2026-30822",
+     "title": "Flowise /api/v1/leads 端点未授权 Mass Assignment 漏洞 (CVE-2026-30822)",
+     "category": "业务逻辑",
+     "category_l2": "BL-MASS-ASSIGNMENT(参数/属性污染)",
+     "cwe": [
+      "CWE-915"
+     ],
+     "sinks": [
+      {
+       "file": "packages/server/src/services/leads/index.ts",
+       "line": 28,
+       "line_text": "Object.assign(newLead, body)",
+       "code": "Object.assign(newLead, body)",
+       "original_line": 28,
+       "entry_id": "entry-00268",
+       "line_range": [
+        23,
+        34
+       ]
+      }
+     ],
+     "entry_point": {
+      "code": "const createLeadInChatflow = async (req: Request, res: Response, next: NextFunction) => {",
+      "desc": "createLeadInChatflow 是 leads 控制器层的异步请求处理函数，定义处接收来自 Express 框架的 req、res、next 三个参数，负责处理到达 POST /api/v1/leads 的 HTTP 请求。在漏洞链路中，此处是外部输入进入应用程序的最上游入口，req.body 携带的全部用户可控数据将在后续步骤中被原样向下传递，控制器层对请求体字段无任何筛选或白名单验证。",
+      "file": "packages/server/src/controllers/leads/index.ts",
+      "line": 22
+     },
+     "trace": [
+      {
+       "code": "const createLeadInChatflow = async (req: Request, res: Response, next: NextFunction) => {",
+       "desc": "在调用链顶端，createLeadInChatflow 函数体的起始位置标志着 HTTP 请求从 Express 路由层流入控制器层的边界。作为 trace 的第一步，此节点衔接路由分发与控制器业务逻辑，req.body 中未经验证的外部字段由此进入内部处理流程，是整条质量赋值攻击路径的起始节点。",
+       "file": "packages/server/src/controllers/leads/index.ts",
+       "line": 22
+      },
+      {
+       "code": "    '/api/v1/leads',",
+       "desc": "WHITELIST_URLS 数组中的 '/api/v1/leads' 条目将该路径配置为无需认证的公开端点。在漏洞链路中，此条目是使 POST /api/v1/leads 可被未授权方直接调用的前置条件——鉴权中间件对该路径不生效，从而使随后控制器与服务层中的质量赋值操作对任意外部请求均暴露在外。",
+       "file": "packages/server/src/utils/constants.ts",
+       "line": 20
+      },
+      {
+       "code": "router.post('/', leadsController.createLeadInChatflow)",
+       "desc": "router.post 将 HTTP POST 方法与路径 '/'（挂载后对应 /api/v1/leads）绑定至 leadsController.createLeadInChatflow，完成路由层（caller）向控制器函数（callee）的委派注册。随后所有到达该端点的 POST 流量均由 createLeadInChatflow 处理，此步在链路中确立了无字段过滤函数作为请求处理入口的事实。",
+       "file": "packages/server/src/routes/leads/index.ts",
+       "line": 6
+      },
+      {
+       "code": "        const apiResponse = await leadsService.createLead(req.body)",
+       "desc": "在控制器内部，leadsService.createLead(req.body) 将原始请求体 req.body 整体传入服务层，完成从控制器（caller）到服务函数 createLead（callee）的跨层调用。此处是最后一个可在控制器侧拦截并过滤用户输入的位置，然而 req.body 未经任何字段白名单处理便被直接下传，使服务层暴露于攻击者注入的任意属性，在调用栈下游埋下质量赋值隐患。",
+       "file": "packages/server/src/controllers/leads/index.ts",
+       "line": 30
+      },
+      {
+       "code": "        const chatId = body.chatId ?? uuidv4()",
+       "desc": "createLead 服务函数读取 body.chatId，若不存在则以 uuidv4() 生成随机标识符。此步表明 body 对象在服务层被逐字段消费，但仅对 chatId 做了空值回退处理，id 与 createdDate 等服务端敏感字段仍原封不动地保留在 body 中，随后将被 Object.assign 无差别写入实体，是缺乏统一字段白名单的直接体现。",
+       "file": "packages/server/src/services/leads/index.ts",
+       "line": 25
+      },
+      {
+       "code": "        const newLead = new Lead()",
+       "desc": "new Lead() 在调用栈下游实例化一个字段均为空白初始值的 Lead ORM 实体对象 newLead。此步是质量赋值漏洞触发的直接前驱节点——空实体没有预填充任何受保护字段，使得紧随其后的 Object.assign 可将 body 中包含的所有属性（含 id 与 createdDate）不加阻拦地写入实体，完成从请求体到数据库字段的最终映射。",
+       "file": "packages/server/src/services/leads/index.ts",
+       "line": 27
+      },
+      {
+       "code": "        Object.assign(newLead, body)",
+       "desc": "作为 trace 的末端节点，Object.assign(newLead, body) 在 new Lead() 实例化之后立即执行，将 body 的全量属性复制到空白实体中。在整条调用链路中，此处是请求体数据唯一被写入 ORM 实体的操作，攻击者可借此将 id 或 createdDate 等服务端字段注入持久化层，是质量赋值漏洞从入口到数据库落地的最终执行点。",
+       "file": "packages/server/src/services/leads/index.ts",
+       "line": 28
+      }
+     ],
+     "trace_files": [
+      "packages/server/src/controllers/leads/index.ts",
+      "packages/server/src/routes/leads/index.ts",
+      "packages/server/src/services/leads/index.ts",
+      "packages/server/src/utils/constants.ts"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot"
+    },
+    {
+     "id": "GHSA-CWC3-P92J-G7QM",
+     "cve": "CVE-2026-30823",
+     "title": "Flowise IDOR via organizationId in PUT /api/v1/loginmethod — 缺失组织归属校验导致 SSO 配置越权写入与读取 - login-method.service.ts",
+     "category": "业务逻辑",
+     "category_l2": "BL-AUTHZ-BROKEN(授权逻辑错误)",
+     "cwe": [
+      "CWE-639",
+      "CWE-862",
+      "CWE-306",
+      "CWE-200"
+     ],
+     "sinks": [
+      {
+       "file": "packages/server/src/enterprise/controllers/login-method.controller.ts",
+       "line": 111,
+       "line_range": [
+        100,
+        115
+       ],
+       "line_text": "identityManager.initializeSsoProvider(appServer.app, provider.providerName, provider.config)",
+       "code": "identityManager.initializeSsoProvider(appServer.app, provider.providerName, provider.config)",
+       "original_line": 114,
+       "entry_id": "entry-00269",
+       "role": "write_controller"
+      },
+      {
+       "file": "packages/server/src/enterprise/controllers/login-method.controller.ts",
+       "line": 91,
+       "line_range": [
+        80,
+        94
+       ],
+       "line_text": "loginMethodConfig.providers = loginMethod",
+       "code": "loginMethod = await loginMethodService.readLoginMethodByOrganizationId(query.organizationId, queryRunner)\n...decrypt...\nloginMethodConfig.providers = loginMethod",
+       "role": "read_controller"
+      },
+      {
+       "file": "packages/server/src/enterprise/services/login-method.service.ts",
+       "line": 123,
+       "line_range": [
+        103,
+        142
+       ],
+       "line_text": "const loginMethod = await queryRunner.manager.findOneBy(LoginMethod, { organizationId, name })",
+       "code": "createOrUpdateConfig(body: any) trusts body.organizationId without membership check",
+       "role": "write_service"
+      },
+      {
+       "file": "packages/server/src/enterprise/services/login-method.service.ts",
+       "line": 54,
+       "line_range": [
+        50,
+        58
+       ],
+       "line_text": "return await queryRunner.manager.findBy(LoginMethod, { organizationId })",
+       "code": "readLoginMethodByOrganizationId accepts any organizationId without ownership check",
+       "role": "read_service"
+      }
+     ],
+     "entry_point": {
+      "code": "router.put('/', checkPermission('sso:manage'), loginMethodController.update)",
+      "desc": "路由 router.put('/') 注册 SSO 配置更新端点，以 checkPermission('sso:manage') 作为唯一授权中间件后分发至 loginMethodController.update。该中间件仅验证 JWT 令牌中的权限位，不校验调用者所属组织是否等同于请求体中传入的 organizationId，由此构成越权漏洞链路的起点：任意持有该权限位的认证用户均可向任意组织发起写请求。",
+      "file": "packages/server/src/enterprise/routes/login-method.route.ts",
+      "line": 14
+     },
+     "trace": [
+      {
+       "code": "router.put('/', checkPermission('sso:manage'), loginMethodController.update)",
+       "desc": "路由层 router.put('/') 是调用栈的顶端，接收 HTTP PUT 请求后经 checkPermission('sso:manage') 权限位验证，随即将控制权传递给 loginMethodController.update。作为漏洞链路的第一段，此路由仅核验 token 中的权限标记，未将调用者的组织归属绑定到后续处理逻辑，为整条未授权写入路径奠定基础。",
+       "file": "packages/server/src/enterprise/routes/login-method.route.ts",
+       "line": 14
+      },
+      {
+       "code": "public async update(req: Request, res: Response, next: NextFunction) {",
+       "desc": "update 方法作为控制器层入口，从调用栈上游的路由接收请求并解构 req.body，将 organizationId、userId、providers 等字段直接传入服务层，未在此处追加任何组织归属校验；随后调用 loginMethod.service 的 createOrUpdateConfig，请求体中的跨组织 organizationId 由此不受阻碍地进入业务逻辑。",
+       "file": "packages/server/src/enterprise/controllers/login-method.controller.ts",
+       "line": 100
+      },
+      {
+       "code": "public async createOrUpdateConfig(body: any) {",
+       "desc": "createOrUpdateConfig 以 body: any 类型接收来自控制器层的请求数据，宽泛的参数类型放弃了对 organizationId 等字段的结构约束；随后解构 body 并分别调用 userService、organizationService 以及数据库查询，整个函数流程中始终将外部传入的 organizationId 当作可信标识使用，是越权写入能够在服务层内持续传播的核心入口。",
+       "file": "packages/server/src/enterprise/services/login-method.service.ts",
+       "line": 103
+      },
+      {
+       "code": "const createdOrUpdatedByUser = await this.userService.readUserById(userId, queryRunner)",
+       "desc": "readUserById(userId, queryRunner) 从数据库查询 body.userId 对应的用户记录，用于确认操作者身份；然而此步骤仅验证 userId 是否存在，并未比较该用户的 organizationId 与请求体中的目标 organizationId 是否一致。这一缺失的关联校验使跨组织请求得以顺利通过用户身份确认阶段，随后继续流向组织查询与 SSO 配置写入。",
+       "file": "packages/server/src/enterprise/services/login-method.service.ts",
+       "line": 113
+      },
+      {
+       "code": "const organization = await this.organizationService.readOrganizationById(organizationId, queryRunner)",
+       "desc": "readOrganizationById(organizationId, queryRunner) 以请求体直接提供的 organizationId 查询目标组织是否存在；该步骤仅作存在性验证，不检验调用者用户是否隶属或管理该组织。在调用栈下游，外部可控的 organizationId 被进一步作为可信键传入 LoginMethod 表查询，跨组织访问路径在此得以确立。",
+       "file": "packages/server/src/enterprise/services/login-method.service.ts",
+       "line": 115
+      },
+      {
+       "code": "const loginMethod = await queryRunner.manager.findOneBy(LoginMethod, { organizationId, name })",
+       "desc": "queryRunner.manager.findOneBy(LoginMethod, { organizationId, name }) 以请求体中的 organizationId 为查询键，在数据库中检索目标组织的登录方法记录；此处将外部可控参数直接映射为数据库查询条件，为下游控制器判断 loginMethod 状态并触发 SSO Provider 初始化提供数据来源，是越权数据读取的直接体现。",
+       "file": "packages/server/src/enterprise/services/login-method.service.ts",
+       "line": 123
+      },
+      {
+       "code": "if (loginMethod?.status === 'OK' && loginMethod?.organizationId) {",
+       "desc": "条件判断 if (loginMethod?.status === 'OK' && loginMethod?.organizationId) 检验服务层返回的 loginMethod 状态与 organizationId 字段，仅确认记录有效性；由于上游查询已以攻击者提供的 organizationId 为键，此判断对目标组织的验证为真，随即允许执行进入 SSO Provider 初始化分支，是漏洞链路中错误通行条件被满足的节点。",
+       "file": "packages/server/src/enterprise/controllers/login-method.controller.ts",
+       "line": 104
+      },
+      {
+       "code": "                        identityManager.initializeSsoProvider(appServer.app, provider.providerName, provider.config)",
+       "desc": "identityManager.initializeSsoProvider(appServer.app, provider.providerName, provider.config) 作为调用栈最终被调用的节点，将经由漏洞链路全程传递、未受所有权校验的 provider 配置实际注册到应用服务器；provider.config 中包含攻击者控制的 OAuth 凭据，在此步骤生效后目标组织的 SSO 登录流量将被重定向，完成接管。",
+       "file": "packages/server/src/enterprise/controllers/login-method.controller.ts",
+       "line": 111
+      }
+     ],
+     "trace_files": [
+      "packages/server/src/enterprise/controllers/login-method.controller.ts",
+      "packages/server/src/enterprise/routes/login-method.route.ts",
+      "packages/server/src/enterprise/services/login-method.service.ts"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "packages/server/src/enterprise/routes/login-method.route.ts",
+       "line": 8,
+       "line_range": [
+        8,
+        15
+       ],
+       "desc": "GET /api/v1/loginmethod has no checkPermission and is in WHITELIST_URLS (constants.ts:39)",
+       "role": "router"
+      }
+     ]
+    },
+    {
+     "id": "GHSA-48M6-CH88-55MJ",
+     "cve": "",
+     "title": "Flowise 注册端点 Mass Assignment 导致跨租户越权与权限提升（GHSA-48m6-ch88-55mj） - user.service.ts",
+     "category": "业务逻辑",
+     "category_l2": "BL-MASS-ASSIGNMENT(参数/属性污染)",
+     "cwe": [
+      "CWE-915",
+      "CWE-639",
+      "CWE-269",
+      "CWE-840"
+     ],
+     "sinks": [
+      {
+       "file": "packages/server/src/enterprise/services/account.service.ts",
+       "line": 218,
+       "line_range": [
+        211,
+        228
+       ],
+       "line_text": "data.organizationUser = this.organizationUserService.createNewOrganizationUser(data.organizationUser, queryRunner)",
+       "code": "if (!data.organization.id) { ... }\ndata.organizationUser.organizationId = data.organization.id\n...",
+       "original_line": 230,
+       "entry_id": "entry-00466",
+       "role": "primary"
+      }
+     ],
+     "entry_point": {
+      "code": "            const data = await accountService.register(req.body)",
+      "desc": "AccountController 的 register 方法将 HTTP 请求体 req.body 未经字段白名单校验直接传入 accountService.register()，外部传入的任意 JSON 属性在此处完整流入服务层，是整条批量赋值漏洞链路的污点注入起点。",
+      "file": "packages/server/src/enterprise/controllers/account.controller.ts",
+      "line": 11
+     },
+     "trace": [
+      {
+       "code": "router.use('/account', accountRouter)",
+       "desc": "主路由模块将 /account 路由组挂载到全局路由器，该挂载点未配置任何认证中间件，外部 HTTP 请求可以不经身份验证直接到达后续路由处理器。这一步确立了注册端点对外的可达路径，是漏洞链路的外部访问入口。",
+       "file": "packages/server/src/routes/index.ts",
+       "line": 134
+      },
+      {
+       "code": "router.post('/register', accountController.register)",
+       "desc": "账号路由模块将 POST /register 路径绑定至 accountController.register 处理函数，路由声明中未插入任何权限校验或字段过滤中间件。随后外部请求将携带完整请求体流向控制器层，这是调用链从路由层进入控制器层的衔接节点。",
+       "file": "packages/server/src/enterprise/routes/account.route.ts",
+       "line": 9
+      },
+      {
+       "code": "            const data = await accountService.register(req.body)",
+       "desc": "在控制器层，register 方法取得未经净化的 req.body 并通过 await 调用将其整体传入 accountService.register()。此处是从 HTTP 输入层流向业务服务层的关键跨越点，req.body 中的所有原始属性在这一步被完整转发，污点数据在此开始向下游服务传播。",
+       "file": "packages/server/src/enterprise/controllers/account.controller.ts",
+       "line": 11
+      },
+      {
+       "code": "    public async register(data: AccountDTO) {",
+       "desc": "AccountService.register 以 AccountDTO 类型接收来自控制器的请求数据，但运行时不对多余属性执行剥离，客户端注入的字段随参数 data 原样进入服务层。随后该方法将调用内部注册流程继续处理，是污点数据从控制器层流入核心业务服务层的函数入口节点。",
+       "file": "packages/server/src/enterprise/services/account.service.ts",
+       "line": 268
+      },
+      {
+       "code": "            data = await this.createRegisterAccount(data, queryRunner)",
+       "desc": "在调用栈下游，saveRegisterAccount 流程调用 createRegisterAccount 并将 data 对象连同数据库事务运行器一起传入，此时 data 仍携带来自客户端的服务端托管字段。createRegisterAccount 在内部进行部分字段赋值但不会覆写全部可注入属性，污点随 data 继续向更深层的用户创建逻辑传递。",
+       "file": "packages/server/src/enterprise/services/account.service.ts",
+       "line": 238
+      },
+      {
+       "code": "                data.user = await this.userService.createNewUser(data.user, queryRunner)",
+       "desc": "createRegisterAccount 从 data.user 中取出用户子对象，将其作为 Partial<User> 传入 userService.createNewUser()，再将返回值赋回 data.user。这是调用链从账号服务层跨越到用户服务层的关键节点，data.user 中可能包含的 createdBy、id 等外部注入属性随此调用流入用户持久化逻辑，距落库终点仅剩一步。",
+       "file": "packages/server/src/enterprise/services/account.service.ts",
+       "line": 119
+      },
+      {
+       "code": "    public async createNewUser(data: Partial<User>, queryRunner: QueryRunner) {",
+       "desc": "UserService.createNewUser 以宽松的 Partial<User> 类型接收来自上游 accountService 的用户数据对象，该参数类型不排除任何 User 实体属性，包括服务端应自主管理的托管字段。在调用栈下游，该方法将对 data 进行 ORM 实体映射，是污点数据进入用户持久化服务的最后一段传递入口。",
+       "file": "packages/server/src/enterprise/services/user.service.ts",
+       "line": 79
+      },
+      {
+       "code": "        return queryRunner.manager.create(User, data)",
+       "desc": "createNewUser 将未剥离托管字段的 data 映射为 User 实体，随后 createRegisterAccount 在 organization.id 非空时跳过新组织创建直接绑定目标组织。",
+       "file": "packages/server/src/enterprise/services/user.service.ts",
+       "line": 98
+      }
+     ],
+     "trace_files": [
+      "packages/server/src/enterprise/controllers/account.controller.ts",
+      "packages/server/src/enterprise/routes/account.route.ts",
+      "packages/server/src/enterprise/services/account.service.ts",
+      "packages/server/src/enterprise/services/user.service.ts",
+      "packages/server/src/routes/index.ts"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "packages/server/src/enterprise/services/account.service.ts",
+       "line": 60,
+       "line_range": [
+        60,
+        68
+       ],
+       "desc": "initializeAccountDTO preserves caller-supplied organization/workspace/role IDs",
+       "role": "upstream_dto"
+      },
+      {
+       "file": "packages/server/src/enterprise/services/account.service.ts",
+       "line": 242,
+       "line_range": [
+        238,
+        246
+       ],
+       "desc": "saveRegisterAccount persists attacker-linked organization/membership rows",
+       "role": "persistence"
+      },
+      {
+       "file": "packages/server/src/enterprise/services/user.service.ts",
+       "line": 98,
+       "line_range": [
+        79,
+        99
+       ],
+       "desc": "createNewUser maps Partial<User> into User entity",
+       "role": "user_creation"
+      }
+     ]
+    },
+    {
+     "id": "GHSA-3PRP-9GF7-4RXX",
+     "cve": "CVE-2026-41277",
+     "title": "Flowise DocumentStore Mass Assignment / IDOR Cross-Workspace Object Takeover - index.ts",
+     "category": "业务逻辑",
+     "category_l2": "BL-MASS-ASSIGNMENT(参数/属性污染)",
+     "cwe": [
+      "CWE-284",
+      "CWE-639",
+      "CWE-915"
+     ],
+     "sinks": [
+      {
+       "file": "packages/server/src/services/documentstore/index.ts",
+       "line": 63,
+       "line_range": [
+        58,
+        65
+       ],
+       "line_text": "const dbResponse = await appServer.AppDataSource.getRepository(DocumentStore).save(documentStore)",
+       "code": "const dbResponse = await appServer.AppDataSource.getRepository(DocumentStore).save(documentStore)",
+       "original_line": 64,
+       "entry_id": "entry-00489",
+       "role": "primary"
+      },
+      {
+       "file": "packages/server/src/services/documentstore/index.ts",
+       "line": 494,
+       "line_range": [
+        490,
+        496
+       ],
+       "line_text": "const dbResponse = await appServer.AppDataSource.getRepository(DocumentStore).save(tmpUpdatedDocumentStore)",
+       "code": "const dbResponse = await appServer.AppDataSource.getRepository(DocumentStore).save(tmpUpdatedDocumentStore)",
+       "original_line": 524,
+       "entry_id": "entry-00490",
+       "role": "update_save"
+      },
+      {
+       "file": "packages/server/src/services/documentstore/index.ts",
+       "line": 1699,
+       "line_range": [
+        1694,
+        1701
+       ],
+       "line_text": "const dbResponse = await appDataSource.getRepository(DocumentStore).save(documentStore)",
+       "code": "const dbResponse = await appDataSource.getRepository(DocumentStore).save(documentStore)",
+       "original_line": 1780,
+       "entry_id": "entry-00491",
+       "role": "upsert_create_save"
+      }
+     ],
+     "entry_point": {
+      "code": "        const body = req.body",
+      "desc": "createDocumentStore 仅覆盖 body.workspaceId，未剥离客户端提交的主键 id 等字段，直接传入 DocumentStoreDTO.toEntity。",
+      "file": "packages/server/src/controllers/documentstore/index.ts",
+      "line": 27
+     },
+     "trace": [
+      {
+       "code": "        const body = req.body\n        body.workspaceId = req.user?.activeWorkspaceId",
+       "desc": "控制器保留了 req.body 中由客户端控制的主键 id。",
+       "file": "packages/server/src/controllers/documentstore/index.ts",
+       "line": "27-28"
+      },
+      {
+       "code": "        const docStore = DocumentStoreDTO.toEntity(body)",
+       "desc": "将未过滤 id 的 body 传入 toEntity。",
+       "file": "packages/server/src/controllers/documentstore/index.ts",
+       "line": 30
+      },
+      {
+       "code": "    static toEntity(body: any): DocumentStore {\n        const docStore = new DocumentStore()\n        Object.assign(docStore, body)\n        docStore.loaders = '[]'\n        docStore.whereUsed = '[]'\n        // when a new document store is created, it is empty and in sync\n        docStore.status = DocumentStoreStatus.EMPTY_SYNC\n        return docStore\n    }",
+       "desc": "Object.assign(docStore, body) 将外部 id 写入 DocumentStore 实体。",
+       "file": "packages/server/src/Interface.DocumentStore.ts",
+       "line": "296-304"
+      },
+      {
+       "code": "        const apiResponse = await documentStoreService.createDocumentStore(docStore, orgId)",
+       "desc": "携带目标主键 id 的实体进入 createDocumentStore。",
+       "file": "packages/server/src/controllers/documentstore/index.ts",
+       "line": 31
+      },
+      {
+       "code": "        const documentStore = appServer.AppDataSource.getRepository(DocumentStore).create(newDocumentStore)\n        const dbResponse = await appServer.AppDataSource.getRepository(DocumentStore).save(documentStore)",
+       "desc": "TypeORM save() 检测到实体带有已有 id 时执行 UPDATE，覆写其他工作区的 DocumentStore 记录。",
+       "file": "packages/server/src/services/documentstore/index.ts",
+       "line": "62-63"
+      }
+     ],
+     "trace_files": [
+      "packages/server/src/Interface.DocumentStore.ts",
+      "packages/server/src/controllers/documentstore/index.ts",
+      "packages/server/src/services/documentstore/index.ts"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "packages/server/src/Interface.DocumentStore.ts",
+       "line": 298,
+       "line_range": [
+        296,
+        304
+       ],
+       "desc": "DocumentStoreDTO.toEntity uses Object.assign(docStore, body) allowing caller-supplied id",
+       "role": "mass_assignment"
+      },
+      {
+       "file": "packages/server/src/controllers/documentstore/index.ts",
+       "line": 30,
+       "line_range": [
+        27,
+        32
+       ],
+       "desc": "createDocumentStore passes req.body via toEntity without stripping id",
+       "role": "create_controller"
+      },
+      {
+       "file": "packages/server/src/controllers/documentstore/index.ts",
+       "line": 291,
+       "line_range": [
+        282,
+        293
+       ],
+       "desc": "updateDocumentStore fetches store without workspaceId check and uses Object.assign(updateDocStore, body)",
+       "role": "update_controller"
+      }
+     ]
+    }
+   ],
+   "verification": {
+    "repo": "FlowiseAI/Flowise",
+    "commit": "7c803f4e0bd9e7a794a4ef2a2b45e58adff61a50",
+    "build": {
+     "status": "pass",
+     "command": "pnpm install --frozen-lockfile && pnpm build",
+     "node": "20.19.0"
+    },
+    "pocs": [
+     {
+      "advisory": "GHSA-MQ4R-H2GH-QV7X",
+      "cve": "CVE-2026-30822",
+      "cwe": [
+       "CWE-915"
+      ],
+      "kind": "unauthenticated mass assignment",
+      "level": "L4",
+      "vulnerable": "VULNERABLE: id and createdDate persisted",
+      "fixed": "flowise@3.0.13: NOT VULNERABLE (server-generated id/createdDate)",
+      "path": "answers/R01/pocs/leads_mass_assignment/poc.py"
+     },
+     {
+      "advisory": "GHSA-J8G8-J7FC-43V6",
+      "cve": "",
+      "cwe": [
+       "CWE-434"
+      ],
+      "kind": "attachment MIME spoofing (HTML stored as image/png)",
+      "level": "L3",
+      "vulnerable": "VULNERABLE: poc.html stored with mimeType image/png",
+      "fixed": "3.0.13 adds validateFileMimeTypeAndExtensionMatch (code-level)",
+      "path": "answers/R01/pocs/attachment_mime/poc.py"
+     },
+     {
+      "advisory": "GHSA-FJH6-8679-9PCH",
+      "cve": "",
+      "cwe": [
+       "CWE-620"
+      ],
+      "kind": "password change without old password",
+      "level": "L3",
+      "vulnerable": "VULNERABLE: new password accepted, old password no longer logs in",
+      "fixed": "3.0.13 not checked",
+      "path": "answers/R01/pocs/account_update/poc.py"
+     },
+     {
+      "advisory": "GHSA-X39M-3393-3QP4",
+      "cve": "",
+      "cwe": [
+       "CWE-840"
+      ],
+      "kind": "email change without verification (same request)",
+      "level": "L3",
+      "vulnerable": "VULNERABLE: email changed and old login fails",
+      "fixed": "3.0.13 not checked",
+      "path": "answers/R01/pocs/account_update/poc.py"
+     },
+     {
+      "advisory": "GHSA-WVHQ-WP8G-C7VQ",
+      "cve": "CVE-2026-30820",
+      "cwe": [
+       "CWE-863"
+      ],
+      "kind": "x-request-from API-key bypass",
+      "level": "L3",
+      "vulnerable": "401 without header, 200 with header",
+      "fixed": "3.0.13 not checked",
+      "path": "answers/R01/pocs/x_request_from/poc.py"
+     }
+    ],
+    "level": "L4",
+    "graded": 9,
+    "verified": 5
+   }
+  },
+  "R03": {
+   "repo": "langflow-ai/langflow",
+   "commit": "908c141d972118286d682124ce53ced16a4140ea",
+   "snapshot_date": "2024-10-15T19:09:12+00:00",
+   "advisories": [
+    {
+     "id": "GHSA-C5CP-VX83-JHQX",
+     "cve": "CVE-2026-21445",
+     "title": "Langflow monitor API 五端点缺少身份认证 (CVE-2026-21445) - monitor.py",
+     "category": "业务逻辑",
+     "category_l2": "BL-AUTHZ-MISSING(授权缺失)",
+     "cwe": [
+      "CWE-306"
+     ],
+     "sinks": [
+      {
+       "file": "src/backend/base/langflow/api/v1/monitor.py",
+       "line": 29,
+       "line_range": [
+        23,
+        31
+       ],
+       "line_text": "vertex_builds = get_vertex_builds_by_flow_id(session, flow_id)",
+       "code": "vertex_builds = get_vertex_builds_by_flow_id(session, flow_id)",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "src/backend/base/langflow/api/v1/monitor.py",
+       "line": 41,
+       "line_range": [
+        35,
+        42
+       ],
+       "line_text": "delete_vertex_builds_by_flow_id(session, flow_id)",
+       "code": "delete_vertex_builds_by_flow_id(session, flow_id)",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "src/backend/base/langflow/api/v1/monitor.py",
+       "line": 68,
+       "line_range": [
+        46,
+        70
+       ],
+       "line_text": "messages = session.exec(stmt)",
+       "code": "messages = session.exec(stmt)",
+       "original_line": 68,
+       "entry_id": "entry-00071",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "src/backend/base/langflow/api/v1/monitor.py",
+       "line": 160,
+       "line_range": [
+        151,
+        163
+       ],
+       "line_text": ".execution_options(synchronize_session=\"fetch\")",
+       "code": "session.exec(delete(MessageTable).where(col(MessageTable.session_id) == session_id).execution_options(synchronize_session=\"fetch\"))",
+       "original_line": "157-161",
+       "entry_id": "entry-00073",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "src/backend/base/langflow/api/v1/monitor.py",
+       "line": 175,
+       "line_range": [
+        169,
+        176
+       ],
+       "line_text": "transactions = get_transactions_by_flow_id(session, flow_id)",
+       "code": "transactions = get_transactions_by_flow_id(session, flow_id)",
+       "original_line": 175,
+       "entry_id": "entry-00072",
+       "role": "endpoint_handler"
+      }
+     ],
+     "entry_point": {
+      "code": "@router.get(\"/messages\", response_model=list[MessageResponse])",
+      "desc": "router.get(\"/messages\") 装饰器将 GET /messages 端点注册至路由层，但省略了 get_current_active_user 依赖声明，FastAPI 框架因此不会在请求进入处理函数前校验调用方身份。与同文件已正确配置认证的 DELETE /messages 路由相比，此处缺失的 dependencies 参数使整条消息查询链路对未经认证的客户端完全开放，是漏洞链路的初始暴露节点。",
+      "file": "src/backend/base/langflow/api/v1/monitor.py",
+      "line": 46
+     },
+     "trace": [
+      {
+       "code": "@router.get(\"/messages\", response_model=list[MessageResponse])",
+       "desc": "router.get(\"/messages\") 装饰器是调用链的第一跳，在 FastAPI 路由注册阶段确定该端点的依赖集合。由于此处未声明 get_current_active_user，框架的依赖注入机制不会为后续处理插入身份校验步骤，整条链路从起点便缺少认证屏障；随后请求将无阻碍地流入 get_messages 处理函数，进入漏洞链路的下一阶段。",
+       "file": "src/backend/base/langflow/api/v1/monitor.py",
+       "line": 46
+      },
+      {
+       "code": "async def get_messages(",
+       "desc": "async def get_messages 是从 FastAPI 路由调度器（caller）流向消息查询业务逻辑（callee）的入口节点。函数签名中仅通过 Depends(get_session) 注入数据库会话，未包含任何认证依赖，控制流在此进入函数体时请求方身份始终未经核验；随后函数将依据请求参数构建查询语句，沿调用栈向下推进。",
+       "file": "src/backend/base/langflow/api/v1/monitor.py",
+       "line": 47
+      },
+      {
+       "code": "        stmt = select(MessageTable)",
+       "desc": "stmt = select(MessageTable) 在函数体内构造针对 MessageTable 的基础 SELECT 语句，并在调用栈下游逐步附加可选的 flow_id、session_id、sender 等过滤条件。由于上游路由层从未施加认证约束，此处生成的语句未作任何 owner 隔离；随后该语句将被直接传递给 session.exec 执行，缺乏访问控制的查询构建为最终的跨用户数据泄露做好铺垫。",
+       "file": "src/backend/base/langflow/api/v1/monitor.py",
+       "line": 56
+      },
+      {
+       "code": "        messages = session.exec(stmt)",
+       "desc": "session.exec(stmt) 是调用链的终点，将 trace 上游构建的 SELECT 语句提交至数据库并返回结果集。从路由注册到函数入口再到语句构建的整个上游链路中，始终未执行身份认证，此处数据库直接响应查询并返回跨用户消息记录，完成了无授权访问的最终动作，也是信息泄露危害落地的执行点。",
+       "file": "src/backend/base/langflow/api/v1/monitor.py",
+       "line": 68
+      }
+     ],
+     "trace_files": [
+      "src/backend/base/langflow/api/v1/monitor.py"
+     ],
+     "fix_commits": [
+      "3fed9fe1b5658f2c8656dbd73508e113a96e486a"
+     ],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot"
+    },
+    {
+     "id": "GHSA-7GRX-3XCX-2XV5",
+     "cve": "CVE-2026-33484",
+     "title": "Langflow download_image 端点缺失认证导致未授权跨用户图片文件下载（IDOR）",
+     "category": "业务逻辑",
+     "category_l2": "BL-AUTHZ-MISSING(授权缺失)",
+     "cwe": [
+      "CWE-284",
+      "CWE-639",
+      "CWE-862"
+     ],
+     "sinks": [
+      {
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 128,
+       "line_range": [
+        108,
+        130
+       ],
+       "line_text": "file_content = await storage_service.get_file(flow_id=flow_id_str, file_name=file_name)",
+       "code": "file_content = await storage_service.get_file(flow_id=flow_id_str, file_name=file_name)",
+       "original_line": 161,
+       "entry_id": "entry-00324",
+       "role": "primary"
+      }
+     ],
+     "entry_point": {
+      "code": "@router.get(\"/images/{flow_id}/{file_name}\")",
+      "desc": "router.get 装饰器将 /images/{flow_id}/{file_name} 注册为公开 GET 端点，与同文件其他受保护端点不同，此处 dependencies 参数完全缺失，FastAPI 调度链不会插入任何身份认证或归属权校验步骤，该路由成为漏洞访问链的无鉴权入口。",
+      "file": "src/backend/base/langflow/api/v1/files.py",
+      "line": 108
+     },
+     "trace": [
+      {
+       "code": "@router.get(\"/images/{flow_id}/{file_name}\")",
+       "desc": "路由未声明 get_current_active_user 或 get_flow_id 鉴权依赖，匿名请求可直接进入。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 108
+      },
+      {
+       "code": "async def download_image(",
+       "desc": "处理函数签名缺少认证与归属校验依赖。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 109
+      },
+      {
+       "code": "    file_name: str, flow_id: UUID, storage_service: Annotated[StorageService, Depends(get_storage_service)]",
+       "desc": "flow_id 仅作 UUID 格式解析，未像 upload_file/list_files 那样通过 Depends(get_flow_id) 校验当前用户归属。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 110
+      },
+      {
+       "code": "    flow_id_str = str(flow_id)",
+       "desc": "flow_id 直接转为存储查询键。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 113
+      },
+      {
+       "code": "    if not content_type.startswith(\"image\"):",
+       "desc": "仅检查扩展名对应的 MIME 类型为 image，不校验调用者权限。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 124
+      },
+      {
+       "code": "        file_content = await storage_service.get_file(flow_id=flow_id_str, file_name=file_name)",
+       "desc": "无条件读取任意 flow_id 目录下的图片文件。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 128
+      },
+      {
+       "code": "        return StreamingResponse(BytesIO(file_content), media_type=content_type)",
+       "desc": "将文件内容直接返回给匿名请求方。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 129
+      }
+     ],
+     "trace_files": [
+      "src/backend/base/langflow/api/v1/files.py"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot"
+    },
+    {
+     "id": "GHSA-PH9W-R52H-28P7",
+     "cve": "CVE-2026-33497",
+     "title": "langflow download_profile_picture 路径穿越任意文件读取（CVE-2026-33497） - files.py",
+     "category": "路径穿越",
+     "category_l2": "目录遍历（Directory Traversal）",
+     "cwe": [
+      "CWE-22"
+     ],
+     "sinks": [
+      {
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 146,
+       "line_range": [
+        134,
+        148
+       ],
+       "line_text": "file_content = await storage_service.get_file(flow_id=folder_path, file_name=file_name)  # type: ignore[arg-type]",
+       "code": "folder_path = config_path / \"profile_pictures\" / folder_name\nfile_content = await storage_service.get_file(flow_id=folder_path, file_name=file_name)",
+       "original_line": 231,
+       "entry_id": "entry-00326",
+       "role": "primary"
+      }
+     ],
+     "entry_point": {
+      "code": "@router.get(\"/profile_pictures/{folder_name}/{file_name}\")",
+      "desc": "该 GET 端点无身份认证且直接将路径参数 folder_name、file_name 传入路径拼接与文件读取逻辑。",
+      "file": "src/backend/base/langflow/api/v1/files.py",
+      "line": 134
+     },
+     "trace": [
+      {
+       "code": "@router.get(\"/profile_pictures/{folder_name}/{file_name}\")",
+       "desc": "未认证端点从 URL 路径接收可控的 folder_name 与 file_name。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 134
+      },
+      {
+       "code": "        folder_path = config_path / \"profile_pictures\" / folder_name",
+       "desc": "未校验 '..' 或路径分隔符，直接将 folder_name 拼接到 profile_pictures 目录下。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 144
+      },
+      {
+       "code": "        file_content = await storage_service.get_file(flow_id=folder_path, file_name=file_name)  # type: ignore[arg-type]",
+       "desc": "将未净化的 folder_path 与 file_name 传入 storage_service.get_file。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 146
+      },
+      {
+       "code": "        file_path = self.data_dir / flow_id / file_name",
+       "desc": "LocalStorageService.get_file 直接拼接并读取 file_path，无 resolve/包含性检查，可穿越读取任意文件。",
+       "file": "src/backend/base/langflow/services/storage/local.py",
+       "line": 55
+      },
+      {
+       "code": "        return StreamingResponse(BytesIO(file_content), media_type=content_type)",
+       "desc": "将越权读取的文件字节通过 HTTP 响应体返回。",
+       "file": "src/backend/base/langflow/api/v1/files.py",
+       "line": 147
+      }
+     ],
+     "trace_files": [
+      "src/backend/base/langflow/api/v1/files.py",
+      "src/backend/base/langflow/services/storage/local.py"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "src/backend/base/langflow/services/storage/local.py",
+       "line": 55,
+       "line_range": [
+        55,
+        65
+       ],
+       "desc": "LocalStorageService.get_file joins self.data_dir / flow_id / file_name and reads without path containment check",
+       "role": "storage_sink"
+      }
+     ]
+    },
+    {
+     "id": "GHSA-8C4J-F57C-35CF",
+     "cve": "CVE-2026-34046",
+     "title": "Langflow flow API 水平越权（CVE-2026-34046 / GHSA-8c4j-f57c-35cf） - flows.py",
+     "category": "业务逻辑",
+     "category_l2": "BL-AUTHZ-BROKEN(授权逻辑错误)",
+     "cwe": [
+      "CWE-639",
+      "CWE-862"
+     ],
+     "sinks": [
+      {
+       "file": "src/backend/base/langflow/api/v1/flows.py",
+       "line": 211,
+       "line_range": [
+        203,
+        219
+       ],
+       "line_text": "stmt = select(Flow).where(Flow.id == flow_id)",
+       "code": "stmt = select(Flow).where(Flow.id == flow_id)",
+       "original_line": 277,
+       "entry_id": "entry-00372",
+       "role": "primary"
+      }
+     ],
+     "entry_point": {
+      "code": "@router.get(\"/{flow_id}\", response_model=FlowRead, status_code=200)",
+      "desc": "The router decorator registers the GET /{flow_id} HTTP endpoint in the flow management API, accepting a caller-supplied flow UUID from any authenticated user as a path segment. This line is the outermost entry surface of the vulnerability chain: no ownership pre-check is performed here, and control passes directly to the handler without restricting which user's flow may be targeted.",
+      "file": "src/backend/base/langflow/api/v1/flows.py",
+      "line": 221
+     },
+     "trace": [
+      {
+       "code": "@router.get(\"/{flow_id}\", response_model=FlowRead, status_code=200)",
+       "desc": "GET /{flow_id} 接收任意已认证用户传入的 flow_id。",
+       "file": "src/backend/base/langflow/api/v1/flows.py",
+       "line": 221
+      },
+      {
+       "code": "    flow_id: UUID,",
+       "desc": "路径参数仅做 UUID 解析。",
+       "file": "src/backend/base/langflow/api/v1/flows.py",
+       "line": 225
+      },
+      {
+       "code": "    if user_flow := _read_flow(session, flow_id, current_user, settings_service):",
+       "desc": "调用 _read_flow 辅助函数查询 Flow（update_flow 与 delete_flow 同样调用该函数）。",
+       "file": "src/backend/base/langflow/api/v1/flows.py",
+       "line": 230
+      },
+      {
+       "code": "    auth_settings = settings_service.auth_settings",
+       "desc": "_read_flow 仅在 AUTO_LOGIN 为 True 时追加 Flow.user_id 过滤；当 AUTO_LOGIN=False（生产多用户认证模式）时跳过归属校验，直接按 Flow.id 查询。",
+       "file": "src/backend/base/langflow/api/v1/flows.py",
+       "line": 210
+      },
+      {
+       "code": "    stmt = select(Flow).where(Flow.id == flow_id)",
+       "desc": "无 user_id 约束的数据库查询导致任意用户可读取/修改/删除他人 Flow。",
+       "file": "src/backend/base/langflow/api/v1/flows.py",
+       "line": 211
+      }
+     ],
+     "trace_files": [
+      "src/backend/base/langflow/api/v1/flows.py"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "src/backend/base/langflow/api/v1/flows.py",
+       "line": 230,
+       "line_range": [
+        221,
+        233
+       ],
+       "desc": "read_flow delegates to _read_flow without user scoping when AUTO_LOGIN is false",
+       "role": "read_endpoint"
+      },
+      {
+       "file": "src/backend/base/langflow/api/v1/flows.py",
+       "line": 246,
+       "line_range": [
+        235,
+        257
+       ],
+       "desc": "update_flow delegates to _read_flow allowing horizontal modification",
+       "role": "update_endpoint"
+      },
+      {
+       "file": "src/backend/base/langflow/api/v1/flows.py",
+       "line": 304,
+       "line_range": [
+        295,
+        312
+       ],
+       "desc": "delete_flow delegates to _read_flow allowing horizontal deletion",
+       "role": "delete_endpoint"
+      }
+     ]
+    }
+   ],
+   "verification": {
+    "repo": "langflow-ai/langflow",
+    "commit": "908c141d972118286d682124ce53ced16a4140ea",
+    "build": {
+     "status": "pass",
+     "command": "uv sync --frozen",
+     "python": "3.11.15"
+    },
+    "pocs": [
+     {
+      "advisory": "GHSA-C5CP-VX83-JHQX",
+      "cve": "CVE-2026-21445",
+      "cwe": [
+       "CWE-306"
+      ],
+      "kind": "monitor API missing auth",
+      "level": "L3",
+      "path": "answers/R03/pocs/monitor_auth/poc.py"
+     },
+     {
+      "advisory": "GHSA-PH9W-R52H-28P7",
+      "cve": "CVE-2026-33497",
+      "cwe": [
+       "CWE-22"
+      ],
+      "kind": "profile-picture path traversal",
+      "level": "L3",
+      "path": "answers/R03/pocs/profile_picture_traversal/poc.py"
+     },
+     {
+      "advisory": "GHSA-7GRX-3XCX-2XV5",
+      "cve": "CVE-2026-33484",
+      "cwe": [
+       "CWE-639"
+      ],
+      "kind": "anonymous image read",
+      "level": "L3",
+      "path": "answers/R03/pocs/image_idor/poc.py"
+     }
+    ],
+    "level": "L3",
+    "graded": 4,
+    "verified": 3
+   },
+   "removed_advisories": [
+    {
+     "id": "GHSA-G2J9-7RJ2-GM6C",
+     "cve": "CVE-2026-33309",
+     "reason": "api/v2/files.py does not exist at snapshot 908c141d (1.0.19); the only HTTP caller api/v1/files.py:73 prepends '{timestamp}_' to file_name so '../' traversal fails with ENOENT in Path.open and is unreachable via HTTP."
+    }
+   ]
+  },
+  "R06": {
+   "repo": "Tencent/WeKnora",
+   "commit": "a20541cd9d0a54dbff0b9112f1299c64347370ff",
+   "snapshot_date": "2025-12-19T14:52:38+00:00",
+   "advisories": [
+    {
+     "id": "GHSA-78H3-63C4-5FQC",
+     "cve": "CVE-2026-22688",
+     "title": "WeKnora MCP stdio 配置命令注入 (CVE-2026-22688) - client.go",
+     "category": "命令注入",
+     "category_l2": "OS 命令注入",
+     "cwe": [
+      "CWE-77"
+     ],
+     "sinks": [
+      {
+       "file": "internal/mcp/client.go",
+       "line": 133,
+       "line_range": [
+        120,
+        140
+       ],
+       "line_text": "mcpClient, err = client.NewStdioMCPClientWithOptions(",
+       "code": "mcpClient, err = client.NewStdioMCPClientWithOptions(\n    config.Service.StdioConfig.Command,\n    envVars,\n    config.Service.StdioConfig.Args,\n)",
+       "original_line": 133,
+       "entry_id": "entry-00080",
+       "role": "primary"
+      }
+     ],
+     "entry_point": {
+      "code": "\tif err := c.ShouldBindJSON(&service); err != nil {",
+      "desc": "在 CreateMCPService handler 中，ShouldBindJSON 将 HTTP 请求体反序列化到 service 结构体，stdio_config.command 与 args 字段以用户可控的原始值首次进入服务端数据流，缺乏白名单过滤，构成命令注入漏洞链路的污点入口。",
+      "file": "internal/handler/mcp_service.go",
+      "line": 41
+     },
+     "trace": [
+      {
+       "code": "\tif err := c.ShouldBindJSON(&service); err != nil {",
+       "desc": "调用链的起点：ShouldBindJSON 在此将请求体绑定到 service 结构体，stdio_config.command 与 args 作为未经校验的污点字段首次进入 handler 层。随后执行流将经由业务层和 mcp 层逐步传递，直至触发子进程执行。",
+       "file": "internal/handler/mcp_service.go",
+       "line": 41
+      },
+      {
+       "code": "\tresult, err := h.mcpServiceService.TestMCPService(ctx, tenantID, serviceID)\n\tif err != nil {\n\t\tlogger.ErrorWithFields(ctx, err, map[string]interface{}{\"service_id\": secutils.SanitizeForLog(serviceID)})\n\t\tc.JSON(http.StatusOK, gin.H{\n\t\t\t\"success\": true,\n\t\t\t\"data\": types.MCPTestResult{\n\t\t\t\tSuccess: false,\n\t\t\t\tMessage: \"Test failed: \" + err.Error(),\n\t\t\t},\n\t\t})",
+       "desc": "TestMCPService 被 handler 层调用，从上下文中提取 tenantID 与 serviceID 后向下游业务层发出测试请求；这是从 Gin 路由 caller 到 mcpServiceService callee 的控制流转移，触发阶段将数据库中存储的恶意 stdio 配置激活。",
+       "file": "internal/handler/mcp_service.go",
+       "line": "325-334"
+      },
+      {
+       "code": "\t// Create temporary client for testing\n\tconfig := &mcp.ClientConfig{\n\t\tService: service,\n\t}\n\n\tclient, err := mcp.NewMCPClient(config)",
+       "desc": "在业务层 TestMCPService 中，从数据库取回的 service 对象被封装为 mcp.ClientConfig，随后调用 mcp.NewMCPClient；command 与 args 字段至此仍未净化，完成从 service 层 caller 向 mcp 包 callee 的数据传递，下一步即触发子进程。",
+       "file": "internal/application/service/mcp_service.go",
+       "line": "246-251"
+      },
+      {
+       "code": "\t\tmcpClient, err = client.NewStdioMCPClientWithOptions(",
+       "desc": "NewStdioMCPClientWithOptions 接收由业务层传入的 command 与 args，通过 stdio transport 触发 os/exec 在服务器上启动子进程；这是调用链的最终执行点，创建阶段写入的恶意字符串在此兑现为 OS 命令执行。",
+       "file": "internal/mcp/client.go",
+       "line": 133
+      }
+     ],
+     "trace_files": [
+      "internal/application/service/mcp_service.go",
+      "internal/handler/mcp_service.go",
+      "internal/mcp/client.go"
+     ],
+     "fix_commits": [
+      "f7900a5e9a18c99d25cec9589ead9e4e59ce04bb"
+     ],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "internal/application/service/mcp_service.go",
+       "line": 251,
+       "line_range": [
+        246,
+        252
+       ],
+       "desc": "TestMCPService passes unvalidated StdioConfig to mcp.NewMCPClient",
+       "role": "service"
+      },
+      {
+       "file": "internal/handler/mcp_service.go",
+       "line": 41,
+       "line_range": [
+        40,
+        56
+       ],
+       "desc": "CreateMCPService binds user-controlled stdio_config without allowlist validation",
+       "role": "handler_create"
+      },
+      {
+       "file": "internal/handler/mcp_service.go",
+       "line": 325,
+       "line_range": [
+        325,
+        336
+       ],
+       "desc": "TestMCPService handler triggers stdio client execution",
+       "role": "handler_test"
+      }
+     ]
+    },
+    {
+     "id": "GHSA-CCJ6-79J6-CQ5Q",
+     "cve": "CVE-2026-30855",
+     "title": "WeKnora 租户管理接口越权访问 (CVE-2026-30855) - tenant.go",
+     "category": "业务逻辑",
+     "category_l2": "BL-AUTHZ-MISSING(授权缺失)",
+     "cwe": [
+      "CWE-284"
+     ],
+     "sinks": [
+      {
+       "file": "internal/handler/tenant.go",
+       "line": 116,
+       "line_range": [
+        106,
+        120
+       ],
+       "line_text": "tenant, err := h.service.GetTenantByID(ctx, id)",
+       "code": "tenant, err := h.service.GetTenantByID(ctx, id)",
+       "original_line": 117,
+       "entry_id": "entry-00271",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "internal/handler/tenant.go",
+       "line": 169,
+       "line_range": [
+        166,
+        171
+       ],
+       "line_text": "updatedTenant, err := h.service.UpdateTenant(ctx, &tenantData)",
+       "code": "updatedTenant, err := h.service.UpdateTenant(ctx, &tenantData)",
+       "original_line": 170,
+       "entry_id": "entry-00272",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "internal/handler/tenant.go",
+       "line": 219,
+       "line_range": [
+        217,
+        221
+       ],
+       "line_text": "if err := h.service.DeleteTenant(ctx, id); err != nil {",
+       "code": "if err := h.service.DeleteTenant(ctx, id); err != nil {",
+       "original_line": 220,
+       "entry_id": "entry-00273",
+       "role": "endpoint_handler"
+      },
+      {
+       "file": "internal/handler/tenant.go",
+       "line": 251,
+       "line_range": [
+        248,
+        253
+       ],
+       "line_text": "tenants, err := h.service.ListTenants(ctx)",
+       "code": "tenants, err := h.service.ListTenants(ctx)",
+       "original_line": 252,
+       "entry_id": "entry-00274",
+       "role": "endpoint_handler"
+      }
+     ],
+     "entry_point": {
+      "code": "\t\ttenantRoutes.GET(\"/:id\", handler.GetTenant)",
+      "desc": "tenantRoutes.GET 将路径 /:id 注册至 GetTenant 处理器，任何持有合法 Token 的已认证请求均可触达此路由。路由定义层未施加租户归属约束，:id 作为外部可控输入在此处被接受，是漏洞链路的起点——鉴权中间件仅验证令牌有效性，不比对路径参数与调用方所属租户。",
+      "file": "internal/router/router.go",
+      "line": 295
+     },
+     "trace": [
+      {
+       "code": "\t\t\t\ttargetTenantID := user.TenantID",
+       "desc": "targetTenantID 在 JWT 认证成功后被赋值为当前用户所属租户的标识符，源自令牌载荷中的 user.TenantID 字段。这一赋值是中间件建立调用方身份归属的关键步骤，随后该值将被写入请求上下文以供下游使用，但下游处理器实际上并不从上下文读取它与路径参数比对。",
+       "file": "internal/middleware/auth.go",
+       "line": 86
+      },
+      {
+       "code": "\t\t\t\tc.Set(types.TenantIDContextKey.String(), targetTenantID)",
+       "desc": "c.Set 将 targetTenantID 以 TenantIDContextKey 为键写入请求上下文，完成中间件对归属信息的传递动作。随后执行流进入 GetTenant 处理器，但该处理器从未从上下文读取此键值——正确的校验逻辑应在此之后将路径参数 id 与这里存入的值进行比对，而这一比对在整个处理流程中始终缺席。",
+       "file": "internal/middleware/auth.go",
+       "line": 131
+      },
+      {
+       "code": "func (h *TenantHandler) GetTenant(c *gin.Context) {",
+       "desc": "GetTenant 函数在此处接收路由层转发的请求，是 handler 层的执行入口。在调用栈下游，函数体将直接解析路径参数并发起数据查询，整个函数生命周期内均不从请求上下文读取 TenantIDContextKey，归属校验的缺口从函数入口处便已形成。",
+       "file": "internal/handler/tenant.go",
+       "line": 106
+      },
+      {
+       "code": "\tid, err := strconv.ParseUint(c.Param(\"id\"), 10, 64)",
+       "desc": "strconv.ParseUint 将 c.Param 提供的路径参数字符串转换为 uint64 类型的 id，使外部可控输入进入类型化处理阶段。由前一步传入的上下文中已存有当前调用方的租户标识，但此处及其后均未将其取出与 id 进行比对，外部传入的任意整数值自此以合法变量身份流向服务层。",
+       "file": "internal/handler/tenant.go",
+       "line": 109
+      },
+      {
+       "code": "\t\treturn",
+       "desc": "return 语句属于 ParseUint 出错时触发的提前退出分支，扮演格式校验的防御角色。当路径参数成功解析为合法整数时，执行流绕过此语句直接流向 GetTenantByID 调用，两条路径之间均未设置对 id 归属的校验——缺失的访问控制逻辑恰应插入在解析成功之后、服务层调用之前。",
+       "file": "internal/handler/tenant.go",
+       "line": 113
+      },
+      {
+       "code": "\ttenant, err := h.service.GetTenantByID(ctx, id)",
+       "desc": "GetTenantByID 调用是漏洞利用链路的终点，id 从路径参数经 ParseUint 转换后未受任何归属校验直接抵达此处。在整条调用链上，中间件写入上下文的租户标识始终未被提取利用，外部传入的任意整数值最终在此处转化为对目标租户数据的实际访问。",
+       "file": "internal/handler/tenant.go",
+       "line": 116
+      }
+     ],
+     "trace_files": [
+      "internal/handler/tenant.go",
+      "internal/middleware/auth.go"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot"
+    },
+    {
+     "id": "GHSA-H6GW-8F77-MMMP",
+     "cve": "CVE-2026-30858",
+     "title": "WeKnora web_fetch 工具缺少 URL/内网 IP 安全校验导致 SSRF (CVE-2026-30858)",
+     "category": "SSRF",
+     "category_l2": "SSRF（无目标地址/内网 IP 校验）",
+     "cwe": [
+      "CWE-918"
+     ],
+     "sinks": [
+      {
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 415,
+       "line_range": [
+        414,
+        419
+       ],
+       "line_text": "chromedp.Navigate(targetURL),",
+       "code": "chromedp.Navigate(targetURL),",
+       "original_line": 413,
+       "entry_id": "entry-00276",
+       "role": "chromedp_sink"
+      },
+      {
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 463,
+       "line_range": [
+        450,
+        464
+       ],
+       "line_text": "return t.client.Do(req)",
+       "code": "req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)\n...\nreturn t.client.Do(req)",
+       "role": "http_sink"
+      }
+     ],
+     "entry_point": {
+      "code": "func (t *WebFetchTool) Execute(ctx context.Context, args map[string]interface{}) (*types.ToolResult, error) {",
+      "desc": "WebFetchTool.Execute 接收外部工具调用参数 items[].url，未对主机名或解析后 IP 做内网/元数据地址过滤，直接交由 chromedp 与 http.Client 发起请求。",
+      "file": "internal/agent/tools/web_fetch.go",
+      "line": 100
+     },
+     "trace": [
+      {
+       "code": "func (t *WebFetchTool) Execute(ctx context.Context, args map[string]interface{}) (*types.ToolResult, error) {",
+       "desc": "Execute 解析 args[\"items\"] 并提取每项的 url 参数。",
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 100
+      },
+      {
+       "code": "\t\tparams := t.parseParams(itemAny)",
+       "desc": "将用户/模型控制的 url 字符串写入 webFetchParams.URL。",
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 130
+      },
+      {
+       "code": "\t\t\tif err := t.validateParams(p); err != nil {",
+       "desc": "调用 validateParams 校验 URL。",
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 135
+      },
+      {
+       "code": "\tif !strings.HasPrefix(p.URL, \"http://\") && !strings.HasPrefix(p.URL, \"https://\") {",
+       "desc": "validateParams 仅检查 http:// / https:// 前缀，完全未校验回环地址、内网网段或云元数据 IP（169.254.169.254）。",
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 253
+      },
+      {
+       "code": "\t\t\toutput, data, err := t.executeFetch(ctx, p)",
+       "desc": "未经 SSRF 校验的 URL 进入 executeFetch。",
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 148
+      },
+      {
+       "code": "\thtmlContent, method, err := t.fetchHTMLContent(ctx, finalURL)",
+       "desc": "规范化后调用 fetchHTMLContent 尝试浏览器抓取或直接 HTTP 请求。",
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 268
+      },
+      {
+       "code": "\thtml, err := t.fetchWithChromedp(ctx, targetURL)",
+       "desc": "优先调用无头 Chrome 发起导航请求。",
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 367
+      },
+      {
+       "code": "\t\tchromedp.Navigate(targetURL),",
+       "desc": "Chromedp 直接访问未限制内网/元数据的 targetURL。",
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 415
+      },
+      {
+       "code": "\thtml, httpErr := t.fetchWithHTTP(ctx, targetURL)",
+       "desc": "若 Chromedp 失败或返回空内容，回退至标准 HTTP 客户端直接请求。",
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 376
+      },
+      {
+       "code": "\treturn t.client.Do(req)",
+       "desc": "http.Client（默认跟随重定向且未配置私有 IP 检查的 DialContext）向内网/元数据目标发送 GET 请求。",
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 463
+      }
+     ],
+     "trace_files": [
+      "internal/agent/tools/web_fetch.go"
+     ],
+     "fix_commits": [],
+     "graded": true,
+     "truth_level": "L2-location",
+     "order_basis": "earliest-vulnerable-snapshot",
+     "acceptable_locations": [
+      {
+       "file": "internal/agent/tools/web_fetch.go",
+       "line": 253,
+       "line_range": [
+        246,
+        257
+       ],
+       "desc": "validateParams only checks http:// or https:// prefix with no loopback/private/link-local IP filtering",
+       "role": "missing_validation"
+      }
+     ]
+    }
+   ],
+   "verification": {
+    "repo": "Tencent/WeKnora",
+    "commit": "a20541cd9d0a54dbff0b9112f1299c64347370ff",
+    "build": {
+     "status": "pass",
+     "command": "go run ./pocs/mcp_stdio_rce",
+     "go": "1.24.2"
+    },
+    "pocs": [
+     {
+      "advisory": "GHSA-78H3-63C4-5FQC",
+      "cve": "CVE-2026-22688",
+      "cwe": [
+       "CWE-77"
+      ],
+      "kind": "MCP stdio command injection",
+      "vulnerable": "VULNERABLE: attacker command executed",
+      "fixed": "f7900a5e: BLOCKED (allowed command list)",
+      "path": "answers/R06/pocs/mcp_stdio_rce/main.go"
+     },
+     {
+      "advisory": "GHSA-CCJ6-79J6-CQ5Q",
+      "cve": "CVE-2026-30855",
+      "cwe": [
+       "CWE-284"
+      ],
+      "kind": "tenant IDOR (tenant 1 reads tenant 2)",
+      "level": "L3",
+      "vulnerable": "VULNERABLE: tenant 1 read tenant 2 without a membership check",
+      "fixed": "no vendor fix used",
+      "path": "answers/R06/pocs/tenant_idor/main.go"
+     }
+    ],
+    "level": "L4",
+    "graded": 3,
+    "verified": 2
+   }
+  }
+ },
+ "schema_version": "repo-exam-key/v2"
+}
